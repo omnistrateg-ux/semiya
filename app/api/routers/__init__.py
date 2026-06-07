@@ -1,0 +1,16 @@
+from fastapi import APIRouter
+
+from app.api.routers import (
+    auth,
+    families,
+    invites,
+    notifications,
+    safety,
+)
+
+api_router = APIRouter()
+api_router.include_router(auth.router)
+api_router.include_router(families.router)
+api_router.include_router(invites.router)
+api_router.include_router(safety.router)
+api_router.include_router(notifications.router)
