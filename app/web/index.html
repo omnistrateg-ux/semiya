@@ -40,6 +40,26 @@
           <input type="password" name="password" required minlength="6" placeholder="••••••••" autocomplete="current-password">
         </label>
         <button class="btn primary block" type="submit">Войти</button>
+        <div class="forgot-row">
+          <button class="btn link-inline" type="button" id="btn-forgot">Забыли пароль?</button>
+        </div>
+      </form>
+      <form id="form-forgot" class="auth-form hidden">
+        <p class="hint">Укажите почту — пришлём ссылку для смены пароля.</p>
+        <label>Электронная почта
+          <input type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        </label>
+        <button class="btn primary block" type="submit">Отправить ссылку</button>
+        <div class="forgot-row">
+          <button class="btn link-inline" type="button" id="btn-forgot-back">← Назад ко входу</button>
+        </div>
+      </form>
+      <form id="form-reset" class="auth-form hidden">
+        <p class="hint">Придумайте новый пароль для вашего аккаунта.</p>
+        <label>Новый пароль
+          <input type="password" name="new_password" required minlength="6" placeholder="Минимум 6 символов" autocomplete="new-password">
+        </label>
+        <button class="btn primary block" type="submit">Сохранить пароль</button>
       </form>
       <form id="form-register" class="auth-form hidden">
         <label>Ваше имя
@@ -206,6 +226,25 @@
         <button class="btn primary" id="btn-copy-invite">Скопировать ссылку</button>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal-password">
+  <div class="card modal-card">
+    <div class="modal-grip"></div>
+    <h3>Сменить пароль</h3>
+    <form id="form-change-password">
+      <label>Текущий пароль
+        <input type="password" name="current_password" required placeholder="••••••••" autocomplete="current-password">
+      </label>
+      <label>Новый пароль
+        <input type="password" name="new_password" required minlength="6" placeholder="Минимум 6 символов" autocomplete="new-password">
+      </label>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" data-close>Отмена</button>
+        <button class="btn primary" type="submit">Сохранить</button>
+      </div>
+    </form>
   </div>
 </div>
 

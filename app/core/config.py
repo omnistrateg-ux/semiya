@@ -20,6 +20,18 @@ class Settings(BaseSettings):
     # Окно, в течение которого инициатор SOS (CHILD/ELDER) может отменить событие.
     sos_cancel_window_seconds: int = 120
 
+    # Базовый URL приложения — используется в ссылках сброса пароля.
+    base_url: str = "http://127.0.0.1:8000"
+    # Время жизни ссылки сброса пароля.
+    reset_token_ttl_minutes: int = 60
+    # SMTP. Если host не задан — письма выводятся в лог (dev-режим).
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "no-reply@family-cell.local"
+    smtp_starttls: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

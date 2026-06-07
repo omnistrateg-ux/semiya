@@ -108,6 +108,56 @@ $('#form-register').addEventListener('submit', async (e) => {
   } catch (err) { showError(err); }
 });
 
+/* ── Забыли пароль / сброс по ссылке из письма ── */
+let resetToken = '';
+
+function showAuthForm(name) {
+  for (const f of ['login', 'register', 'forgot', 'reset']) {
+    $(`#form-${f}`).classList.toggle('hidden', f !== name);
+  }
+  // Вкладки «Вход/Регистрация» уместны только для своих форм.
+  $('#auth-tabs').classList.toggle('hidden', !['login', 'register'].includes(name));
+}
+
+$('#btn-forgot').addEventListener('click', () => showAuthForm('forgot'));
+$('#btn-forgot-back').addEventListener('click', () => showAuthForm('login'));
+
+$('#form-forgot').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = new FormData(e.target).get('email');
+  try {
+    await api('/auth/forgot-password', { method: 'POST', body: { email } });
+    toast('Если адрес зарегистрирован — письмо со ссылкой уже отправлено 📨', 'success');
+    showAuthForm('login');
+  } catch (err) { showError(err); }
+});
+
+$('#form-reset').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const newPassword = new FormData(e.target).get('new_password');
+  try {
+    await api('/auth/reset-password', { method: 'POST', body: { token: resetToken, new_password: newPassword } });
+    toast('Пароль обновлён — войдите с новым паролем ✔', 'success');
+    resetToken = '';
+    showAuthForm('login');
+  } catch (err) { showError(err); }
+});
+
+/* ── Смена пароля из профиля ── */
+$('#user-chip').addEventListener('click', () => openModal('#modal-password'));
+$('#form-change-password').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api('/auth/change-password', { method: 'POST', body: {
+      current_password: f.get('current_password'), new_password: f.get('new_password'),
+    }});
+    closeModals();
+    e.target.reset();
+    toast('Пароль изменён ✔', 'success');
+  } catch (err) { showError(err); }
+});
+
 async function login(email, password) {
   const data = await api('/auth/login', { method: 'POST', body: { email, password } });
   state.token = data.access_token;
@@ -526,16 +576,25 @@ $$('.tabbar button').forEach((btn) => btn.addEventListener('click', () => setVie
 
 /* ═══════════════ Старт ═══════════════ */
 (async function init() {
-  // ?invite=КОД — приглашение из ссылки; #token=…, #view=… — отладочные параметры.
+  // ?invite=КОД — приглашение; ?reset=ТОКЕН — сброс пароля из письма;
+  // #token=…, #view=… — отладочные параметры.
   const search = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
   const invite = search.get('invite');
+  const reset = search.get('reset');
   const hashToken = hash.get('token');
   const view = hash.get('view');
   if (invite) localStorage.setItem('fc_pending_invite', invite);
   if (hashToken) localStorage.setItem('fc_token', hashToken);
-  if (invite || hashToken || view) history.replaceState(null, '', location.pathname);
+  if (invite || reset || hashToken || view) history.replaceState(null, '', location.pathname);
   if (view) setView(view);
+
+  if (reset) {
+    resetToken = reset;
+    showScreen('auth');
+    showAuthForm('reset');
+    return;
+  }
 
   state.token = localStorage.getItem('fc_token');
   if (!state.token) {
