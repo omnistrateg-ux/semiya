@@ -17,6 +17,7 @@ const fmtDateTime = (s) => `${fmtDate(s)}, ${fmtTime(s)}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const avatarColor = (uid) => `hsl(${(uid * 57) % 360} 36% 45%)`;
 
 /* ═══════════════ Состояние ═══════════════ */
 const state = {
@@ -125,9 +126,21 @@ function logout() {
 $('#btn-logout').addEventListener('click', logout);
 $('#btn-logout-onboard').addEventListener('click', logout);
 
+/* ═══════════════ Приглашение из ссылки ═══════════════ */
+async function applyPendingInvite() {
+  const code = localStorage.getItem('fc_pending_invite');
+  if (!code) return;
+  localStorage.removeItem('fc_pending_invite');
+  try {
+    await api(`/family-invites/${encodeURIComponent(code)}/accept`, { method: 'POST' });
+    toast('Приглашение принято — добро пожаловать в семью! 🎉', 'success');
+  } catch (err) { showError(err); }
+}
+
 /* ═══════════════ Загрузка сессии ═══════════════ */
 async function loadSession() {
   state.me = await api('/auth/me');
+  await applyPendingInvite();
   const families = await api('/families');
   if (!families.length) {
     showScreen('onboard');
@@ -196,7 +209,9 @@ function stopPolling() {
 function renderHeader() {
   $('#family-name').textContent = state.family.name;
   $('#user-name').textContent = state.me.display_name;
-  $('#user-avatar').textContent = initials(state.me.display_name);
+  const av = $('#user-avatar');
+  av.textContent = initials(state.me.display_name);
+  av.style.background = avatarColor(state.me.id);
 }
 
 /* ═══════════════ Семья ═══════════════ */
@@ -212,7 +227,7 @@ function renderMembers() {
       ? `<button class="member-menu-btn" data-member-menu="${m.id}" title="Управление">⋯</button>` : '';
     return `
       <li class="member" data-member="${m.id}">
-        <span class="avatar">${esc(initials(name))}</span>
+        <span class="avatar" style="background:${avatarColor(m.user_id)}">${esc(initials(name))}</span>
         <div class="member-info">
           <div class="member-name">${esc(name)}${isMe ? ' <span class="you">(вы)</span>' : ''}</div>
           <span class="chip ${m.role}">${ROLE_RU[m.role]}</span>
@@ -269,20 +284,33 @@ function renderMessages() {
     return;
   }
   let lastDay = '';
+  let prevSender = null; // для группировки подряд идущих сообщений
   feed.innerHTML = state.messages.map((m) => {
     const day = fmtDate(m.created_at);
     const sep = day !== lastDay ? `<div class="day-sep">${esc(day)}</div>` : '';
+    if (sep) prevSender = null;
     lastDay = day;
+
     if (m.type === 'SYSTEM') {
-      return `${sep}<div class="msg system"><div class="bubble">${esc(m.body)}</div><div class="msg-time" style="text-align:center">${fmtTime(m.created_at)}</div></div>`;
+      prevSender = null;
+      return `${sep}<div class="msg system"><div class="msg-col"><div class="bubble">${esc(m.body)}<span class="msg-time">${fmtTime(m.created_at)}</span></div></div></div>`;
     }
+
     const mine = m.sender_id === state.me.id;
-    const author = mine ? '' : `<div class="msg-author">${esc(memberName(m.sender_id))}</div>`;
+    const compact = prevSender === m.sender_id;
+    prevSender = m.sender_id;
+    const name = memberName(m.sender_id);
+    const avatar = mine ? '' :
+      `<span class="avatar" style="background:${avatarColor(m.sender_id)}">${esc(initials(name))}</span>`;
+    const author = mine || compact ? '' :
+      `<div class="msg-author" style="color:${avatarColor(m.sender_id)}">${esc(name)}</div>`;
     return `${sep}
-      <div class="msg ${mine ? 'mine' : 'theirs'}">
-        ${author}
-        <div class="bubble">${esc(m.body)}</div>
-        <div class="msg-time">${fmtTime(m.created_at)}</div>
+      <div class="msg ${mine ? 'mine' : 'theirs'} ${compact ? 'compact' : ''}">
+        ${avatar}
+        <div class="msg-col">
+          ${author}
+          <div class="bubble">${esc(m.body)}<span class="msg-time">${fmtTime(m.created_at)}</span></div>
+        </div>
       </div>`;
   }).join('');
 
@@ -442,7 +470,10 @@ $('#btn-bell').addEventListener('click', () => toggleDrawer(true));
 $('#btn-close-drawer').addEventListener('click', () => toggleDrawer(false));
 $('#drawer-backdrop').addEventListener('click', () => toggleDrawer(false));
 
-/* ═══════════════ Приглашения ═══════════════ */
+/* ═══════════════ Приглашения: ссылка + QR ═══════════════ */
+let inviteLink = '';
+let inviteCode = '';
+
 $('#btn-invite').addEventListener('click', () => {
   $('#invite-step-form').classList.remove('hidden');
   $('#invite-step-code').classList.add('hidden');
@@ -454,20 +485,27 @@ $('#btn-create-invite').addEventListener('click', async () => {
     const invite = await api(`/families/${state.family.id}/invites`, {
       method: 'POST', body: { role: $('#invite-role').value },
     });
+    inviteCode = invite.code;
+    inviteLink = `${location.origin}/?invite=${encodeURIComponent(invite.code)}`;
+    $('#invite-link-value').textContent = inviteLink;
     $('#invite-code-value').textContent = invite.code;
+    const ok = window.QR.draw($('#invite-qr'), inviteLink, 6);
+    $('.qr-wrap').classList.toggle('hidden', !ok);
     $('#invite-step-form').classList.add('hidden');
     $('#invite-step-code').classList.remove('hidden');
   } catch (err) { showError(err); }
 });
 
-$('#btn-copy-invite').addEventListener('click', async () => {
+async function copyText(text, okMsg) {
   try {
-    await navigator.clipboard.writeText($('#invite-code-value').textContent);
-    toast('Код скопирован 📋', 'success');
+    await navigator.clipboard.writeText(text);
+    toast(okMsg, 'success');
   } catch {
-    toast('Не удалось скопировать — выделите код вручную', 'error');
+    toast('Не удалось скопировать — выделите текст вручную', 'error');
   }
-});
+}
+$('#btn-copy-invite').addEventListener('click', () => copyText(inviteLink, 'Ссылка скопирована 📋'));
+$('#btn-copy-code').addEventListener('click', () => copyText(inviteCode, 'Код скопирован 📋'));
 
 /* ═══════════════ Модальные окна ═══════════════ */
 function openModal(sel) { $(sel).classList.remove('hidden'); }
@@ -478,22 +516,33 @@ $$('.modal').forEach((m) => m.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModals(); toggleDrawer(false); } });
 
 /* ═══════════════ Мобильные вкладки ═══════════════ */
-$$('.tabbar button').forEach((btn) => btn.addEventListener('click', () => {
-  document.body.dataset.view = btn.dataset.goto;
-  $$('.tabbar button').forEach((b) => b.classList.toggle('active', b === btn));
-  if (btn.dataset.goto === 'chat') scrollChatToBottom(true);
-}));
+function setView(view) {
+  if (!['family', 'chat', 'safety'].includes(view)) return;
+  document.body.dataset.view = view;
+  $$('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.goto === view));
+  if (view === 'chat') scrollChatToBottom(true);
+}
+$$('.tabbar button').forEach((btn) => btn.addEventListener('click', () => setView(btn.dataset.goto)));
 
 /* ═══════════════ Старт ═══════════════ */
 (async function init() {
-  // Токен можно передать через #token=… (удобно для отладки), иначе — localStorage.
-  const hashToken = new URLSearchParams(location.hash.slice(1)).get('token');
-  if (hashToken) {
-    localStorage.setItem('fc_token', hashToken);
-    history.replaceState(null, '', location.pathname);
-  }
+  // ?invite=КОД — приглашение из ссылки; #token=…, #view=… — отладочные параметры.
+  const search = new URLSearchParams(location.search);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const invite = search.get('invite');
+  const hashToken = hash.get('token');
+  const view = hash.get('view');
+  if (invite) localStorage.setItem('fc_pending_invite', invite);
+  if (hashToken) localStorage.setItem('fc_token', hashToken);
+  if (invite || hashToken || view) history.replaceState(null, '', location.pathname);
+  if (view) setView(view);
+
   state.token = localStorage.getItem('fc_token');
-  if (!state.token) { showScreen('auth'); return; }
+  if (!state.token) {
+    if (localStorage.getItem('fc_pending_invite')) $('#invite-banner').classList.remove('hidden');
+    showScreen('auth');
+    return;
+  }
   try {
     await loadSession();
   } catch {

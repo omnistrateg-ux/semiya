@@ -2,9 +2,15 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f1e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Семья">
 <title>Семейная ячейка</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body data-view="chat">
@@ -18,6 +24,10 @@
       <p>Чат, безопасность и забота — в одном месте</p>
     </div>
     <div class="card auth-card">
+      <div class="invite-banner hidden" id="invite-banner">
+        💌 Вас пригласили в семью!<br>
+        <small>Войдите или зарегистрируйтесь — приглашение применится автоматически</small>
+      </div>
       <div class="tabs" id="auth-tabs">
         <button class="tab active" data-tab="login">Вход</button>
         <button class="tab" data-tab="register">Регистрация</button>
@@ -146,9 +156,9 @@
 
   <!-- Мобильная навигация -->
   <nav class="tabbar">
-    <button data-goto="family">👪<span>Семья</span></button>
-    <button data-goto="chat" class="active">💬<span>Чат</span></button>
-    <button data-goto="safety">🆘<span>SOS</span></button>
+    <button data-goto="family"><i>👪</i><span>Семья</span></button>
+    <button data-goto="chat" class="active"><i>💬</i><span>Чат</span></button>
+    <button data-goto="safety"><i>🆘</i><span>SOS</span></button>
   </nav>
 
   <!-- Уведомления -->
@@ -165,6 +175,7 @@
 <!-- ═══════════════════════ Модальные окна ═══════════════════════ -->
 <div class="modal hidden" id="modal-invite">
   <div class="card modal-card">
+    <div class="modal-grip"></div>
     <div id="invite-step-form">
       <h3>Пригласить в семью</h3>
       <label>Роль нового участника
@@ -174,19 +185,25 @@
           <option value="ELDER">Старший</option>
         </select>
       </label>
-      <p class="hint">Код одноразовый и действует 72 часа.</p>
+      <p class="hint">Приглашение одноразовое и действует 72 часа.</p>
       <div class="modal-actions">
         <button class="btn ghost" data-close>Отмена</button>
-        <button class="btn primary" id="btn-create-invite">Создать код</button>
+        <button class="btn primary" id="btn-create-invite">Создать приглашение</button>
       </div>
     </div>
     <div id="invite-step-code" class="hidden">
-      <h3>Код приглашения готов</h3>
-      <p class="hint">Передайте его члену семьи любым удобным способом:</p>
-      <div class="invite-code" id="invite-code-value"></div>
+      <h3>Приглашение готово 🎉</h3>
+      <p class="hint">Дайте отсканировать QR-код или отправьте ссылку:</p>
+      <div class="qr-wrap"><canvas id="invite-qr"></canvas></div>
+      <div class="invite-link" id="invite-link-value"></div>
+      <details class="invite-details">
+        <summary>Код для ручного ввода</summary>
+        <div class="invite-code" id="invite-code-value"></div>
+      </details>
       <div class="modal-actions">
         <button class="btn ghost" data-close>Закрыть</button>
-        <button class="btn primary" id="btn-copy-invite">Скопировать</button>
+        <button class="btn soft" id="btn-copy-code">Код</button>
+        <button class="btn primary" id="btn-copy-invite">Скопировать ссылку</button>
       </div>
     </div>
   </div>
@@ -194,6 +211,7 @@
 
 <div class="modal hidden" id="modal-sos">
   <div class="card modal-card modal-sos">
+    <div class="modal-grip"></div>
     <h3>🆘 Отправить сигнал SOS?</h3>
     <p class="hint">Все взрослые в семье сразу получат уведомление.</p>
     <label>Что случилось? (необязательно)
@@ -207,6 +225,7 @@
 </div>
 
 <div id="toasts"></div>
+<script src="/static/qr.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
