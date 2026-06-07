@@ -23,6 +23,12 @@ def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
 
 
+@app.get("/sw.js", include_in_schema=False)
+def service_worker() -> FileResponse:
+    # Service worker обязан отдаваться с корня — иначе его scope будет /static/.
+    return FileResponse(WEB_DIR / "sw.js", media_type="application/javascript")
+
+
 @app.get("/health", tags=["meta"])
 def health() -> dict[str, str]:
     return {"status": "ok"}

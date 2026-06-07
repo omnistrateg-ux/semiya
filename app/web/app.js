@@ -581,6 +581,12 @@ function setView(view) {
 }
 $$('.tabbar button').forEach((btn) => btn.addEventListener('click', () => setView(btn.dataset.goto)));
 
+/* ═══════════════ Service worker (офлайн + установка на телефон) ═══════════════ */
+if ('serviceWorker' in navigator) {
+  // Работает только в secure context (https или localhost) — иначе тихо пропускаем.
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 /* ═══════════════ Старт ═══════════════ */
 (async function init() {
   // ?invite=КОД — приглашение; ?reset=ТОКЕН — сброс пароля из письма;

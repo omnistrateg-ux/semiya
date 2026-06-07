@@ -1,0 +1,6 @@
+# Caddy: автоматический HTTPS (Let's Encrypt) + reverse proxy к uvicorn.
+# {DOMAIN} подставляется deploy.sh
+{DOMAIN} {
+	encode gzip
+	reverse_proxy 127.0.0.1:8001
+}
