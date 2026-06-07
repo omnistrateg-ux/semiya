@@ -11,7 +11,25 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/styles.css?v=4">
+<script>
+// Диагностика: любая ошибка JS показывается на экране (важно для мобильных,
+// где нет консоли разработчика).
+window.addEventListener('error', function (e) {
+  var box = document.getElementById('js-error');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'js-error';
+    box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;' +
+      'background:#c43e24;color:#fff;font:13px/1.5 -apple-system,sans-serif;' +
+      'padding:10px 14px;word-break:break-word;white-space:pre-wrap';
+    document.body ? document.body.appendChild(box) : document.addEventListener(
+      'DOMContentLoaded', function () { document.body.appendChild(box); });
+  }
+  box.textContent = 'Ошибка: ' + e.message +
+    (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '');
+});
+</script>
 </head>
 <body data-view="chat">
 
@@ -264,7 +282,7 @@
 </div>
 
 <div id="toasts"></div>
-<script src="/static/qr.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/qr.js?v=4"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>

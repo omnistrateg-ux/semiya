@@ -14,7 +14,7 @@ const parseTs = (s) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z');
 const fmtTime = (s) => parseTs(s).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const fmtDate = (s) => parseTs(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 const fmtDateTime = (s) => `${fmtDate(s)}, ${fmtTime(s)}`;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const avatarColor = (uid) => `hsl(${(uid * 57) % 360} 36% 45%)`;
@@ -38,7 +38,7 @@ const isOwner = () => state.myMember && state.myMember.role === 'OWNER';
 const memberName = (userId) => {
   if (state.me && userId === state.me.id) return state.me.display_name;
   const m = state.members.find((m) => m.user_id === userId);
-  return m?.display_name || `Участник #${userId}`;
+  return (m && m.display_name) || `Участник #${userId}`;
 };
 
 /* ═══════════════ API ═══════════════ */
@@ -52,7 +52,7 @@ async function api(path, { method = 'GET', body } = {}) {
   try { data = await res.json(); } catch { /* пустое тело */ }
   if (!res.ok) {
     if (res.status === 401 && state.token) { logout(); throw new Error('Сессия истекла, войдите снова'); }
-    const detail = data?.detail;
+    const detail = data && data.detail;
     const msg = typeof detail === 'string' ? detail
       : Array.isArray(detail) ? detail.map((d) => d.msg).join('; ')
       : `Ошибка ${res.status}`;
@@ -536,7 +536,14 @@ $('#btn-create-invite').addEventListener('click', async () => {
       method: 'POST', body: { role: $('#invite-role').value },
     });
     inviteCode = invite.code;
-    inviteLink = `${location.origin}/?invite=${encodeURIComponent(invite.code)}`;
+    // Адрес берём из настроек сервера (FAMILY_CELL_BASE_URL): QR должен
+    // содержать адрес, доступный с других устройств, а не 127.0.0.1.
+    let origin = location.origin;
+    try {
+      const cfg = await api('/meta/config');
+      if (cfg.base_url) origin = cfg.base_url.replace(/\/+$/, '');
+    } catch { /* нет конфига — используем адрес из строки браузера */ }
+    inviteLink = `${origin}/?invite=${encodeURIComponent(invite.code)}`;
     $('#invite-link-value').textContent = inviteLink;
     $('#invite-code-value').textContent = invite.code;
     const ok = window.QR.draw($('#invite-qr'), inviteLink, 6);

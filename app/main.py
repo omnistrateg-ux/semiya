@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routers import api_router
+from app.core.config import get_settings
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -25,3 +26,9 @@ def index() -> FileResponse:
 @app.get("/health", tags=["meta"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/meta/config", tags=["meta"])
+def meta_config() -> dict[str, str]:
+    """Публичная конфигурация для фронтенда (адрес для инвайт-ссылок и QR)."""
+    return {"base_url": get_settings().base_url}
