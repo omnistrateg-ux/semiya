@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Семейная ячейка</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body data-view="chat">
+
+<!-- ════════════════════════════ Экран входа ════════════════════════════ -->
+<section id="screen-auth" class="screen screen-auth hidden">
+  <div class="auth-wrap">
+    <div class="brand">
+      <div class="brand-logo">🏡</div>
+      <h1>Семейная ячейка</h1>
+      <p>Чат, безопасность и забота — в одном месте</p>
+    </div>
+    <div class="card auth-card">
+      <div class="tabs" id="auth-tabs">
+        <button class="tab active" data-tab="login">Вход</button>
+        <button class="tab" data-tab="register">Регистрация</button>
+      </div>
+      <form id="form-login" class="auth-form">
+        <label>Электронная почта
+          <input type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        </label>
+        <label>Пароль
+          <input type="password" name="password" required minlength="6" placeholder="••••••••" autocomplete="current-password">
+        </label>
+        <button class="btn primary block" type="submit">Войти</button>
+      </form>
+      <form id="form-register" class="auth-form hidden">
+        <label>Ваше имя
+          <input name="display_name" required maxlength="120" placeholder="Например, Мама" autocomplete="name">
+        </label>
+        <label>Электронная почта
+          <input type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        </label>
+        <label>Пароль
+          <input type="password" name="password" required minlength="6" placeholder="Минимум 6 символов" autocomplete="new-password">
+        </label>
+        <button class="btn primary block" type="submit">Создать аккаунт</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ Экран «нет семьи» ═══════════════════════ -->
+<section id="screen-onboard" class="screen screen-auth hidden">
+  <div class="auth-wrap">
+    <div class="brand">
+      <div class="brand-logo">🌱</div>
+      <h1>Добро пожаловать!</h1>
+      <p>Создайте свою семью или присоединитесь по приглашению</p>
+    </div>
+    <div class="onboard-grid">
+      <div class="card onboard-card">
+        <div class="onboard-icon">👨‍👩‍👧‍👦</div>
+        <h3>Создать семью</h3>
+        <p class="hint">Вы станете владельцем и сможете пригласить близких</p>
+        <form id="form-create-family">
+          <input name="name" required maxlength="120" placeholder="Название, например «Ивановы»">
+          <button class="btn primary block" type="submit">Создать</button>
+        </form>
+      </div>
+      <div class="card onboard-card">
+        <div class="onboard-icon">💌</div>
+        <h3>У меня есть код</h3>
+        <p class="hint">Введите код приглашения, который вам прислали</p>
+        <form id="form-accept-invite">
+          <input name="code" required placeholder="Код приглашения">
+          <button class="btn accent block" type="submit">Присоединиться</button>
+        </form>
+      </div>
+    </div>
+    <button class="btn link" id="btn-logout-onboard">Выйти из аккаунта</button>
+  </div>
+</section>
+
+<!-- ═══════════════════════ Основной экран ═══════════════════════ -->
+<section id="screen-app" class="screen hidden">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="topbar-logo">🏡</span>
+      <div class="topbar-title">
+        <span id="family-name">Семья</span>
+        <small id="family-sub">участников: …</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="iconbtn" id="btn-bell" title="Уведомления">
+        🔔<span class="badge hidden" id="notif-badge"></span>
+      </button>
+      <div class="user-chip" id="user-chip">
+        <span class="avatar" id="user-avatar">?</span>
+        <span id="user-name" class="user-name"></span>
+      </div>
+      <button class="iconbtn" id="btn-logout" title="Выйти">⎋</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Семья -->
+    <aside class="panel panel-family" data-panel="family">
+      <div class="panel-head">
+        <h2>Семья</h2>
+        <button class="btn small primary hidden" id="btn-invite">+ Пригласить</button>
+      </div>
+      <ul class="members" id="members-list"></ul>
+      <div class="status-actions">
+        <p class="hint">Сообщить близким:</p>
+        <div class="status-row">
+          <button class="btn soft" id="btn-status-home">🏠 Я дома</button>
+          <button class="btn soft" id="btn-status-ok">👌 Всё в порядке</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Чат -->
+    <section class="panel panel-chat" data-panel="chat">
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="chat-feed" id="chat-feed"></div>
+      </div>
+      <form class="composer" id="form-message">
+        <input id="message-input" maxlength="4000" placeholder="Написать сообщение…" autocomplete="off">
+        <button class="btn primary round" type="submit" title="Отправить">➤</button>
+      </form>
+    </section>
+
+    <!-- Безопасность -->
+    <aside class="panel panel-safety" data-panel="safety">
+      <div class="panel-head"><h2>Безопасность</h2></div>
+      <div class="sos-zone">
+        <button class="sos-button" id="btn-sos"><span>SOS</span></button>
+        <p class="hint" id="sos-hint">Нажмите, если нужна помощь — семья получит уведомление</p>
+      </div>
+      <div id="active-events"></div>
+      <div class="events-head">
+        <h3>Журнал событий</h3>
+      </div>
+      <ul class="events" id="events-list"></ul>
+    </aside>
+  </main>
+
+  <!-- Мобильная навигация -->
+  <nav class="tabbar">
+    <button data-goto="family">👪<span>Семья</span></button>
+    <button data-goto="chat" class="active">💬<span>Чат</span></button>
+    <button data-goto="safety">🆘<span>SOS</span></button>
+  </nav>
+
+  <!-- Уведомления -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+  <aside class="drawer hidden" id="drawer-notifs">
+    <div class="drawer-head">
+      <h2>Уведомления</h2>
+      <button class="iconbtn" id="btn-close-drawer">✕</button>
+    </div>
+    <ul class="notifs" id="notifs-list"></ul>
+  </aside>
+</section>
+
+<!-- ═══════════════════════ Модальные окна ═══════════════════════ -->
+<div class="modal hidden" id="modal-invite">
+  <div class="card modal-card">
+    <div id="invite-step-form">
+      <h3>Пригласить в семью</h3>
+      <label>Роль нового участника
+        <select id="invite-role">
+          <option value="ADULT">Взрослый</option>
+          <option value="CHILD">Ребёнок</option>
+          <option value="ELDER">Старший</option>
+        </select>
+      </label>
+      <p class="hint">Код одноразовый и действует 72 часа.</p>
+      <div class="modal-actions">
+        <button class="btn ghost" data-close>Отмена</button>
+        <button class="btn primary" id="btn-create-invite">Создать код</button>
+      </div>
+    </div>
+    <div id="invite-step-code" class="hidden">
+      <h3>Код приглашения готов</h3>
+      <p class="hint">Передайте его члену семьи любым удобным способом:</p>
+      <div class="invite-code" id="invite-code-value"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" data-close>Закрыть</button>
+        <button class="btn primary" id="btn-copy-invite">Скопировать</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal-sos">
+  <div class="card modal-card modal-sos">
+    <h3>🆘 Отправить сигнал SOS?</h3>
+    <p class="hint">Все взрослые в семье сразу получат уведомление.</p>
+    <label>Что случилось? (необязательно)
+      <textarea id="sos-note" maxlength="500" rows="3" placeholder="Опишите ситуацию…"></textarea>
+    </label>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close>Отмена</button>
+      <button class="btn danger" id="btn-confirm-sos">Отправить SOS</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

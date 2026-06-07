@@ -1,0 +1,502 @@
+'use strict';
+
+/* ═══════════════ Утилиты ═══════════════ */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const ROLE_RU = { OWNER: 'Владелец', ADULT: 'Взрослый', CHILD: 'Ребёнок', ELDER: 'Старший' };
+const STATUS_RU = { ACTIVE: 'активен', ACKED: 'принят', RESOLVED: 'завершён', CANCELLED: 'отменён' };
+const EVENT_EMOJI = { SOS: '🆘', HOME: '🏠', OK: '👌' };
+const EVENT_TITLE = { SOS: 'Сигнал SOS', HOME: 'Я дома', OK: 'Всё в порядке' };
+
+// Бэкенд хранит время в UTC без суффикса зоны — дописываем "Z" для корректного парсинга.
+const parseTs = (s) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z');
+const fmtTime = (s) => parseTs(s).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const fmtDate = (s) => parseTs(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+const fmtDateTime = (s) => `${fmtDate(s)}, ${fmtTime(s)}`;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+/* ═══════════════ Состояние ═══════════════ */
+const state = {
+  token: null,
+  me: null,
+  family: null,
+  members: [],
+  myMember: null,
+  messages: [],
+  events: [],
+  notifications: [],
+  pollTimer: null,
+  tickTimer: null,
+};
+
+const canManage = () => state.myMember && ['OWNER', 'ADULT'].includes(state.myMember.role);
+const isOwner = () => state.myMember && state.myMember.role === 'OWNER';
+const memberName = (userId) => {
+  if (state.me && userId === state.me.id) return state.me.display_name;
+  const m = state.members.find((m) => m.user_id === userId);
+  return m?.display_name || `Участник #${userId}`;
+};
+
+/* ═══════════════ API ═══════════════ */
+async function api(path, { method = 'GET', body } = {}) {
+  const headers = {};
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch { /* пустое тело */ }
+  if (!res.ok) {
+    if (res.status === 401 && state.token) { logout(); throw new Error('Сессия истекла, войдите снова'); }
+    const detail = data?.detail;
+    const msg = typeof detail === 'string' ? detail
+      : Array.isArray(detail) ? detail.map((d) => d.msg).join('; ')
+      : `Ошибка ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+/* ═══════════════ Тосты ═══════════════ */
+function toast(message, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  $('#toasts').append(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 3500);
+}
+const showError = (e) => toast(e.message || 'Что-то пошло не так', 'error');
+
+/* ═══════════════ Экраны ═══════════════ */
+function showScreen(name) {
+  for (const id of ['auth', 'onboard', 'app']) {
+    $(`#screen-${id}`).classList.toggle('hidden', id !== name);
+  }
+}
+
+/* ═══════════════ Вход / регистрация ═══════════════ */
+$('#auth-tabs').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  $$('.tab', $('#auth-tabs')).forEach((t) => t.classList.toggle('active', t === tab));
+  $('#form-login').classList.toggle('hidden', tab.dataset.tab !== 'login');
+  $('#form-register').classList.toggle('hidden', tab.dataset.tab !== 'register');
+});
+
+$('#form-login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await login(f.get('email'), f.get('password'));
+  } catch (err) { showError(err); }
+});
+
+$('#form-register').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api('/auth/register', { method: 'POST', body: {
+      email: f.get('email'), password: f.get('password'), display_name: f.get('display_name'),
+    }});
+    await login(f.get('email'), f.get('password'));
+    toast('Добро пожаловать! 👋', 'success');
+  } catch (err) { showError(err); }
+});
+
+async function login(email, password) {
+  const data = await api('/auth/login', { method: 'POST', body: { email, password } });
+  state.token = data.access_token;
+  localStorage.setItem('fc_token', state.token);
+  await loadSession();
+}
+
+function logout() {
+  stopPolling();
+  state.token = null;
+  state.me = null;
+  state.family = null;
+  localStorage.removeItem('fc_token');
+  showScreen('auth');
+}
+$('#btn-logout').addEventListener('click', logout);
+$('#btn-logout-onboard').addEventListener('click', logout);
+
+/* ═══════════════ Загрузка сессии ═══════════════ */
+async function loadSession() {
+  state.me = await api('/auth/me');
+  const families = await api('/families');
+  if (!families.length) {
+    showScreen('onboard');
+    return;
+  }
+  state.family = families[0];
+  await refreshAll();
+  renderHeader();
+  showScreen('app');
+  scrollChatToBottom(true);
+  startPolling();
+}
+
+/* ═══════════════ Онбординг ═══════════════ */
+$('#form-create-family').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = new FormData(e.target).get('name');
+  try {
+    await api('/families', { method: 'POST', body: { name } });
+    toast(`Семья «${name}» создана 🎉`, 'success');
+    await loadSession();
+  } catch (err) { showError(err); }
+});
+
+$('#form-accept-invite').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = new FormData(e.target).get('code').trim();
+  try {
+    await api(`/family-invites/${encodeURIComponent(code)}/accept`, { method: 'POST' });
+    toast('Вы присоединились к семье 🎉', 'success');
+    await loadSession();
+  } catch (err) { showError(err); }
+});
+
+/* ═══════════════ Обновление данных ═══════════════ */
+async function refreshAll() {
+  const fid = state.family.id;
+  const [members, messages, events, notifs] = await Promise.all([
+    api(`/families/${fid}/members`),
+    api(`/families/${fid}/messages?limit=100`),
+    api(`/families/${fid}/safety-events?limit=50`),
+    api('/notifications?limit=50'),
+  ]);
+  state.members = members;
+  state.myMember = members.find((m) => m.user_id === state.me.id) || null;
+  state.messages = messages.items.slice().reverse(); // API отдаёт новые первыми
+  state.events = events.items;
+  state.notifications = notifs.items;
+  renderMembers();
+  renderMessages();
+  renderSafety();
+  renderNotifications();
+}
+
+function startPolling() {
+  stopPolling();
+  state.pollTimer = setInterval(() => refreshAll().catch(() => {}), 3500);
+  state.tickTimer = setInterval(updateCountdowns, 1000);
+}
+function stopPolling() {
+  clearInterval(state.pollTimer);
+  clearInterval(state.tickTimer);
+}
+
+/* ═══════════════ Шапка ═══════════════ */
+function renderHeader() {
+  $('#family-name').textContent = state.family.name;
+  $('#user-name').textContent = state.me.display_name;
+  $('#user-avatar').textContent = initials(state.me.display_name);
+}
+
+/* ═══════════════ Семья ═══════════════ */
+function renderMembers() {
+  $('#family-sub').textContent = `участников: ${state.members.length}`;
+  $('#btn-invite').classList.toggle('hidden', !canManage());
+
+  const list = $('#members-list');
+  list.innerHTML = state.members.map((m) => {
+    const isMe = m.user_id === state.me.id;
+    const name = m.display_name || `Участник #${m.user_id}`;
+    const manageBtn = isOwner() && !isMe
+      ? `<button class="member-menu-btn" data-member-menu="${m.id}" title="Управление">⋯</button>` : '';
+    return `
+      <li class="member" data-member="${m.id}">
+        <span class="avatar">${esc(initials(name))}</span>
+        <div class="member-info">
+          <div class="member-name">${esc(name)}${isMe ? ' <span class="you">(вы)</span>' : ''}</div>
+          <span class="chip ${m.role}">${ROLE_RU[m.role]}</span>
+        </div>
+        ${manageBtn}
+      </li>
+      <li class="member-actions hidden" data-member-actions="${m.id}">
+        <select data-role-select="${m.id}">
+          ${['OWNER', 'ADULT', 'CHILD', 'ELDER'].map((r) =>
+            `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLE_RU[r]}</option>`).join('')}
+        </select>
+        <button class="btn small primary" data-role-save="${m.id}">Сменить</button>
+        <button class="btn small danger" data-remove="${m.id}">Удалить</button>
+      </li>`;
+  }).join('');
+}
+
+$('#members-list').addEventListener('click', async (e) => {
+  const menuBtn = e.target.closest('[data-member-menu]');
+  if (menuBtn) {
+    $(`[data-member-actions="${menuBtn.dataset.memberMenu}"]`).classList.toggle('hidden');
+    return;
+  }
+  const saveBtn = e.target.closest('[data-role-save]');
+  if (saveBtn) {
+    const id = saveBtn.dataset.roleSave;
+    const role = $(`[data-role-select="${id}"]`).value;
+    try {
+      await api(`/families/${state.family.id}/members/${id}`, { method: 'PATCH', body: { role } });
+      toast('Роль обновлена', 'success');
+      await refreshAll();
+    } catch (err) { showError(err); }
+    return;
+  }
+  const removeBtn = e.target.closest('[data-remove]');
+  if (removeBtn) {
+    if (!confirm('Удалить участника из семьи?')) return;
+    try {
+      await api(`/families/${state.family.id}/members/${removeBtn.dataset.remove}`, { method: 'DELETE' });
+      toast('Участник удалён', 'success');
+      await refreshAll();
+    } catch (err) { showError(err); }
+  }
+});
+
+/* ═══════════════ Чат ═══════════════ */
+let lastMessageCount = 0;
+
+function renderMessages() {
+  const feed = $('#chat-feed');
+  if (!state.messages.length) {
+    feed.innerHTML = `<div class="chat-empty"><div class="big">💬</div>Здесь пока тихо.<br>Напишите первое сообщение!</div>`;
+    lastMessageCount = 0;
+    return;
+  }
+  let lastDay = '';
+  feed.innerHTML = state.messages.map((m) => {
+    const day = fmtDate(m.created_at);
+    const sep = day !== lastDay ? `<div class="day-sep">${esc(day)}</div>` : '';
+    lastDay = day;
+    if (m.type === 'SYSTEM') {
+      return `${sep}<div class="msg system"><div class="bubble">${esc(m.body)}</div><div class="msg-time" style="text-align:center">${fmtTime(m.created_at)}</div></div>`;
+    }
+    const mine = m.sender_id === state.me.id;
+    const author = mine ? '' : `<div class="msg-author">${esc(memberName(m.sender_id))}</div>`;
+    return `${sep}
+      <div class="msg ${mine ? 'mine' : 'theirs'}">
+        ${author}
+        <div class="bubble">${esc(m.body)}</div>
+        <div class="msg-time">${fmtTime(m.created_at)}</div>
+      </div>`;
+  }).join('');
+
+  if (state.messages.length !== lastMessageCount) {
+    scrollChatToBottom();
+    lastMessageCount = state.messages.length;
+  }
+}
+
+function scrollChatToBottom(force = false) {
+  const sc = $('#chat-scroll');
+  const nearBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
+  if (force || nearBottom) sc.scrollTop = sc.scrollHeight;
+}
+
+$('#form-message').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('#message-input');
+  const body = input.value.trim();
+  if (!body) return;
+  input.value = '';
+  try {
+    await api(`/families/${state.family.id}/messages`, { method: 'POST', body: { body } });
+    await refreshAll();
+    scrollChatToBottom(true);
+  } catch (err) { input.value = body; showError(err); }
+});
+
+/* ═══════════════ Безопасность ═══════════════ */
+function renderSafety() {
+  const myActiveSos = state.events.find((ev) =>
+    ev.type === 'SOS' && ev.status === 'ACTIVE' && ev.triggered_by === state.me.id);
+  $('#btn-sos').disabled = Boolean(myActiveSos);
+  $('#sos-hint').textContent = myActiveSos
+    ? 'Ваш сигнал уже отправлен — семья уведомлена'
+    : 'Нажмите, если нужна помощь — семья получит уведомление';
+
+  // Активные SOS — крупными карточками.
+  const active = state.events.filter((ev) => ev.type === 'SOS' && ['ACTIVE', 'ACKED'].includes(ev.status));
+  $('#active-events').innerHTML = active.map((ev) => {
+    const mine = ev.triggered_by === state.me.id;
+    const deadline = ev.cancel_deadline_at ? parseTs(ev.cancel_deadline_at).getTime() : 0;
+    const buttons = [];
+    if (canManage() && ev.status === 'ACTIVE') buttons.push(`<button class="btn primary" data-ack="${ev.id}">Принять</button>`);
+    if (canManage()) buttons.push(`<button class="btn soft" data-resolve="${ev.id}">Завершить</button>`);
+    if (mine && ev.status === 'ACTIVE' && Date.now() < deadline)
+      buttons.push(`<button class="btn ghost" data-cancel="${ev.id}">Отменить <span class="countdown" data-deadline="${deadline}"></span></button>`);
+    return `
+      <div class="event-card ${ev.status === 'ACKED' ? 'acked' : ''}">
+        <h4>🆘 SOS — ${esc(memberName(ev.triggered_by))}</h4>
+        <p class="hint">${fmtDateTime(ev.created_at)}${ev.status === 'ACKED' ? ` · принял: ${esc(memberName(ev.acked_by))}` : ''}</p>
+        <div class="row">${buttons.join('')}</div>
+      </div>`;
+  }).join('');
+
+  // Журнал.
+  const list = $('#events-list');
+  if (!state.events.length) {
+    list.innerHTML = '<li class="events-empty">Событий пока нет — и это хорошо 🌿</li>';
+  } else {
+    list.innerHTML = state.events.slice(0, 15).map((ev) => `
+      <li class="event-row">
+        <span class="event-emoji">${EVENT_EMOJI[ev.type] || '📍'}</span>
+        <div class="event-text">
+          <div>${esc(EVENT_TITLE[ev.type] || ev.type)} — ${esc(memberName(ev.triggered_by))}</div>
+          <div class="event-meta">${fmtDateTime(ev.created_at)}</div>
+        </div>
+        <span class="pill ${ev.status}">${STATUS_RU[ev.status]}</span>
+      </li>`).join('');
+  }
+  updateCountdowns();
+}
+
+function updateCountdowns() {
+  for (const el of $$('.countdown')) {
+    const left = Math.max(0, Math.round((Number(el.dataset.deadline) - Date.now()) / 1000));
+    el.textContent = left > 0 ? `(${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')})` : '';
+  }
+}
+
+$('#active-events').addEventListener('click', async (e) => {
+  const actions = [
+    ['data-ack', 'ack', 'SOS принят — семья видит, что вы занялись этим'],
+    ['data-resolve', 'resolve', 'Событие завершено'],
+    ['data-cancel', 'cancel', 'Сигнал отменён'],
+  ];
+  for (const [attr, action, okMsg] of actions) {
+    const btn = e.target.closest(`[${attr}]`);
+    if (!btn) continue;
+    try {
+      await api(`/safety-events/${btn.getAttribute(attr)}/${action}`, { method: 'POST' });
+      toast(okMsg, 'success');
+      await refreshAll();
+    } catch (err) { showError(err); }
+    return;
+  }
+});
+
+$('#btn-sos').addEventListener('click', () => openModal('#modal-sos'));
+$('#btn-confirm-sos').addEventListener('click', async () => {
+  const note = $('#sos-note').value.trim();
+  try {
+    await api(`/families/${state.family.id}/safety/sos`, {
+      method: 'POST', body: { note: note || null },
+    });
+    closeModals();
+    $('#sos-note').value = '';
+    toast('SOS отправлен — семья уведомлена', 'success');
+    await refreshAll();
+  } catch (err) { showError(err); }
+});
+
+$('#btn-status-home').addEventListener('click', () => sendStatus('HOME', 'Семья знает: вы дома 🏠'));
+$('#btn-status-ok').addEventListener('click', () => sendStatus('OK', 'Семья знает: у вас всё хорошо 👌'));
+async function sendStatus(type, okMsg) {
+  try {
+    await api(`/families/${state.family.id}/safety/status`, { method: 'POST', body: { type } });
+    toast(okMsg, 'success');
+    await refreshAll();
+  } catch (err) { showError(err); }
+}
+
+/* ═══════════════ Уведомления ═══════════════ */
+function renderNotifications() {
+  const unread = state.notifications.filter((n) => !n.read_at).length;
+  const badge = $('#notif-badge');
+  badge.classList.toggle('hidden', unread === 0);
+  badge.textContent = unread > 9 ? '9+' : unread;
+
+  const list = $('#notifs-list');
+  if (!state.notifications.length) {
+    list.innerHTML = '<li class="notifs-empty">Уведомлений пока нет</li>';
+    return;
+  }
+  list.innerHTML = state.notifications.map((n) => `
+    <li class="notif ${n.read_at ? '' : 'unread'}" data-notif="${n.id}" ${n.read_at ? '' : 'title="Нажмите, чтобы отметить прочитанным"'}>
+      <h4>${esc(n.title)}</h4>
+      ${n.body ? `<p>${esc(n.body)}</p>` : ''}
+      <div class="event-meta">${fmtDateTime(n.created_at)}</div>
+    </li>`).join('');
+}
+
+$('#notifs-list').addEventListener('click', async (e) => {
+  const item = e.target.closest('.notif.unread');
+  if (!item) return;
+  try {
+    await api(`/notifications/${item.dataset.notif}/read`, { method: 'POST' });
+    await refreshAll();
+  } catch (err) { showError(err); }
+});
+
+function toggleDrawer(open) {
+  $('#drawer-notifs').classList.toggle('hidden', !open);
+  $('#drawer-backdrop').classList.toggle('hidden', !open);
+}
+$('#btn-bell').addEventListener('click', () => toggleDrawer(true));
+$('#btn-close-drawer').addEventListener('click', () => toggleDrawer(false));
+$('#drawer-backdrop').addEventListener('click', () => toggleDrawer(false));
+
+/* ═══════════════ Приглашения ═══════════════ */
+$('#btn-invite').addEventListener('click', () => {
+  $('#invite-step-form').classList.remove('hidden');
+  $('#invite-step-code').classList.add('hidden');
+  openModal('#modal-invite');
+});
+
+$('#btn-create-invite').addEventListener('click', async () => {
+  try {
+    const invite = await api(`/families/${state.family.id}/invites`, {
+      method: 'POST', body: { role: $('#invite-role').value },
+    });
+    $('#invite-code-value').textContent = invite.code;
+    $('#invite-step-form').classList.add('hidden');
+    $('#invite-step-code').classList.remove('hidden');
+  } catch (err) { showError(err); }
+});
+
+$('#btn-copy-invite').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('#invite-code-value').textContent);
+    toast('Код скопирован 📋', 'success');
+  } catch {
+    toast('Не удалось скопировать — выделите код вручную', 'error');
+  }
+});
+
+/* ═══════════════ Модальные окна ═══════════════ */
+function openModal(sel) { $(sel).classList.remove('hidden'); }
+function closeModals() { $$('.modal').forEach((m) => m.classList.add('hidden')); }
+$$('.modal').forEach((m) => m.addEventListener('click', (e) => {
+  if (e.target === m || e.target.closest('[data-close]')) closeModals();
+}));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModals(); toggleDrawer(false); } });
+
+/* ═══════════════ Мобильные вкладки ═══════════════ */
+$$('.tabbar button').forEach((btn) => btn.addEventListener('click', () => {
+  document.body.dataset.view = btn.dataset.goto;
+  $$('.tabbar button').forEach((b) => b.classList.toggle('active', b === btn));
+  if (btn.dataset.goto === 'chat') scrollChatToBottom(true);
+}));
+
+/* ═══════════════ Старт ═══════════════ */
+(async function init() {
+  // Токен можно передать через #token=… (удобно для отладки), иначе — localStorage.
+  const hashToken = new URLSearchParams(location.hash.slice(1)).get('token');
+  if (hashToken) {
+    localStorage.setItem('fc_token', hashToken);
+    history.replaceState(null, '', location.pathname);
+  }
+  state.token = localStorage.getItem('fc_token');
+  if (!state.token) { showScreen('auth'); return; }
+  try {
+    await loadSession();
+  } catch {
+    logout();
+  }
+})();

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     DateTime,
@@ -10,11 +11,14 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.timeutils import utcnow
 from app.models.enums import InviteStatus, MemberStatus, Role
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class FamilyCell(Base):
@@ -56,6 +60,15 @@ class FamilyMember(Base):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow
     )
+
+    user: Mapped[User] = relationship(
+        "User", lazy="joined", foreign_keys=[user_id], viewonly=True
+    )
+
+    @property
+    def display_name(self) -> str | None:
+        """Имя пользователя для API/UI (MemberOut.display_name)."""
+        return self.user.display_name if self.user is not None else None
 
 
 class FamilyInvite(Base):

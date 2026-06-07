@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.errors import bad_request, conflict, not_found
@@ -155,30 +155,43 @@ def accept_invite(db: Session, *, code: str, user_id: int) -> FamilyMember:
     if invite.role == Role.OWNER:
         raise bad_request("Invite cannot grant OWNER role")
 
+    # Фиксируем нужные значения и освобождаем read-snapshot, чтобы атомарный
+    # захват выполнялся в свежей транзакции (важно для SQLite WAL и конкуренции).
+    family_id = invite.family_id
+    invite_id = invite.id
+    invite_role = invite.role
+    db.rollback()
+
     # Атомарный захват single-use: только один UPDATE изменит PENDING-строку.
-    result = db.execute(
-        update(FamilyInvite)
-        .where(
-            FamilyInvite.code == code,
-            FamilyInvite.status == InviteStatus.PENDING,
+    try:
+        result = db.execute(
+            update(FamilyInvite)
+            .where(
+                FamilyInvite.code == code,
+                FamilyInvite.status == InviteStatus.PENDING,
+            )
+            .values(
+                status=InviteStatus.ACCEPTED,
+                accepted_by=user_id,
+                accepted_at=now,
+            )
         )
-        .values(
-            status=InviteStatus.ACCEPTED,
-            accepted_by=user_id,
-            accepted_at=now,
-        )
-    )
+    except OperationalError:
+        # Конкурентная запись (database is locked / snapshot) — считаем, что
+        # приглашение уже захвачено другим участником.
+        db.rollback()
+        raise conflict("Invite already used")
     if result.rowcount != 1:
         db.rollback()
         raise conflict("Invite already used")
 
-    existing = get_active_member(db, invite.family_id, user_id)
+    existing = get_active_member(db, family_id, user_id)
     member = existing
     if existing is None:
         member = FamilyMember(
-            family_id=invite.family_id,
+            family_id=family_id,
             user_id=user_id,
-            role=invite.role,
+            role=invite_role,
             status=MemberStatus.ACTIVE,
         )
         db.add(member)
@@ -187,9 +200,9 @@ def accept_invite(db: Session, *, code: str, user_id: int) -> FamilyMember:
         db,
         action="invite.accept",
         actor_user_id=user_id,
-        family_id=invite.family_id,
+        family_id=family_id,
         target_type="invite",
-        target_id=invite.id,
+        target_id=invite_id,
     )
     try:
         db.commit()

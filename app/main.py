@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routers import api_router
 
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
 app = FastAPI(title="Семейная ячейка — MVP-1", version="0.1.0")
 app.include_router(api_router)
+
+# Веб-интерфейс: лёгкий SPA без сборки, отдаётся самим приложением.
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html")
 
 
 @app.get("/health", tags=["meta"])

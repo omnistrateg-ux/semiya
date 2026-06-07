@@ -13,6 +13,7 @@ class MemberOut(BaseModel):
     id: int
     family_id: int
     user_id: int
+    display_name: str | None = None
     role: Role
     status: MemberStatus
     joined_at: datetime
