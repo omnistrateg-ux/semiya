@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     email: EmailStr
     display_name: str
     avatar_url: str | None = None
+    is_superadmin: bool = False
     created_at: datetime
 
 

@@ -9,6 +9,7 @@ from app.core.errors import bad_request, unauthorized
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.modules.family_auth import service as auth_service
+from app.modules.superadmin import service as admin_service
 from app.schemas.auth import (
     ChangePasswordIn,
     ForgotPasswordIn,
@@ -48,6 +49,10 @@ def login(payload: LoginIn, db: DbSession) -> TokenOut:
     ).scalar_one_or_none()
     if user is None or not verify_password(payload.password, user.hashed_password):
         raise unauthorized("Invalid credentials")
+    if not user.is_active:
+        raise unauthorized("Account is blocked")
+    # Bootstrap: email из FAMILY_CELL_SUPERADMIN_EMAILS получает права суперадмина.
+    admin_service.bootstrap_superadmin(db, user)
     return TokenOut(access_token=create_access_token(user.id))
 
 

@@ -39,6 +39,18 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_from: str = "no-reply@family-cell.local"
     smtp_starttls: bool = True
+    # Платформенные суперадмины: email через запятую. При входе такие
+    # пользователи автоматически получают флаг is_superadmin (bootstrap).
+    superadmin_emails: str = ""
+
+    @property
+    def superadmin_email_set(self) -> set[str]:
+        """Нормализованное (lowercase) множество email суперадминов из env."""
+        return {
+            e.strip().lower()
+            for e in self.superadmin_emails.split(",")
+            if e.strip()
+        }
 
 
 @lru_cache

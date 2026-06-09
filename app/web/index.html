@@ -11,7 +11,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
-<link rel="stylesheet" href="/static/styles.css?v=8">
+<link rel="stylesheet" href="/static/styles.css?v=9">
 <script>
 // Диагностика: любая ошибка JS показывается на экране (важно для мобильных,
 // где нет консоли разработчика).
@@ -215,6 +215,75 @@ window.addEventListener('error', function (e) {
   </aside>
 </section>
 
+<!-- ═══════════════════ SuperAdmin Console ═══════════════════ -->
+<section id="screen-admin" class="screen screen-admin hidden">
+  <header class="topbar admin-topbar">
+    <div class="topbar-brand">
+      <span class="topbar-logo">🛡</span>
+      <div class="topbar-title">
+        <span>Консоль администратора</span>
+        <small id="admin-sub">платформа над всеми семьями</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn small soft" id="btn-admin-back">← В приложение</button>
+      <button class="iconbtn" id="btn-admin-logout" title="Выйти">⎋</button>
+    </div>
+  </header>
+
+  <nav class="admin-tabs" id="admin-tabs">
+    <button data-atab="dash" class="active">Дашборд</button>
+    <button data-atab="users">Пользователи</button>
+    <button data-atab="families">Семьи</button>
+    <button data-atab="audit">Аудит</button>
+  </nav>
+
+  <main class="admin-main">
+    <!-- Дашборд -->
+    <section class="admin-pane" data-apane="dash">
+      <div class="stat-grid" id="stat-grid"></div>
+    </section>
+
+    <!-- Пользователи -->
+    <section class="admin-pane hidden" data-apane="users">
+      <div class="admin-toolbar">
+        <input id="users-search" type="search" placeholder="Поиск по имени или email…" maxlength="120">
+      </div>
+      <div class="admin-list" id="users-list"></div>
+      <div class="admin-pager" id="users-pager"></div>
+    </section>
+
+    <!-- Семьи -->
+    <section class="admin-pane hidden" data-apane="families">
+      <div class="admin-toolbar">
+        <input id="families-search" type="search" placeholder="Поиск по названию семьи…" maxlength="120">
+      </div>
+      <div class="admin-list" id="families-list"></div>
+      <div class="admin-pager" id="families-pager"></div>
+    </section>
+
+    <!-- Аудит -->
+    <section class="admin-pane hidden" data-apane="audit">
+      <div class="admin-toolbar">
+        <input id="audit-search" type="search" placeholder="Фильтр по действию (напр. family.create)…" maxlength="64">
+      </div>
+      <div class="admin-list" id="audit-list"></div>
+      <div class="admin-pager" id="audit-pager"></div>
+    </section>
+  </main>
+</section>
+
+<!-- Деталь пользователя/семьи (консоль) -->
+<div class="modal hidden" id="modal-admin-detail">
+  <div class="card modal-card">
+    <div class="modal-grip"></div>
+    <div id="admin-detail-body"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" type="button" data-close>Закрыть</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══════════════════════ Модальные окна ═══════════════════════ -->
 <div class="modal hidden" id="modal-invite">
   <div class="card modal-card">
@@ -280,6 +349,10 @@ window.addEventListener('error', function (e) {
       </div>
       <button class="btn small soft" type="button" id="btn-push-toggle">Включить</button>
     </div>
+    <div class="admin-entry hidden" id="admin-entry">
+      <hr class="profile-sep">
+      <button class="btn block soft" type="button" id="btn-open-admin">🛡 Консоль администратора</button>
+    </div>
     <hr class="profile-sep push-sep hidden">
     <details class="profile-pwd">
       <summary>Сменить пароль</summary>
@@ -317,7 +390,7 @@ window.addEventListener('error', function (e) {
 </div>
 
 <div id="toasts"></div>
-<script src="/static/qr.js?v=8"></script>
-<script src="/static/app.js?v=8"></script>
+<script src="/static/qr.js?v=9"></script>
+<script src="/static/app.js?v=9"></script>
 </body>
 </html>

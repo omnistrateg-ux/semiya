@@ -5,12 +5,12 @@
  * Статика — cache-first (приложение открывается мгновенно и без сети),
  * API — только сеть (данные всегда свежие, polling).
  */
-const CACHE = 'family-cell-v8';
+const CACHE = 'family-cell-v9';
 const STATIC_ASSETS = [
   '/',
-  '/static/styles.css?v=8',
-  '/static/app.js?v=8',
-  '/static/qr.js?v=8',
+  '/static/styles.css?v=9',
+  '/static/app.js?v=9',
+  '/static/qr.js?v=9',
   '/static/icon.svg',
   '/static/icon-192.png',
   '/static/icon-512.png',

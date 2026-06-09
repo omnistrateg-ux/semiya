@@ -114,7 +114,7 @@ const showError = (e) => toast(e.message || 'Что-то пошло не так'
 
 /* ═══════════════ Экраны ═══════════════ */
 function showScreen(name) {
-  for (const id of ['auth', 'onboard', 'app']) {
+  for (const id of ['auth', 'onboard', 'app', 'admin']) {
     $(`#screen-${id}`).classList.toggle('hidden', id !== name);
   }
 }
@@ -187,6 +187,8 @@ $('#form-reset').addEventListener('submit', async (e) => {
 $('#user-chip').addEventListener('click', () => {
   $('#form-update-profile').display_name.value = state.me.display_name;
   renderAvatarEl($('#profile-avatar-preview'), state.me.id, state.me.display_name, state.me.avatar_url);
+  // Вход в консоль виден только платформенному суперадмину.
+  $('#admin-entry').classList.toggle('hidden', !(state.me && state.me.is_superadmin));
   openModal('#modal-profile');
   refreshPushUi().catch(() => {});
 });
@@ -814,6 +816,266 @@ $('#btn-push-toggle').addEventListener('click', async (e) => {
     await refreshPushUi();
   } catch (err) { showError(err); }
   btn.disabled = false;
+});
+
+/* ═══════════════ SuperAdmin Console ═══════════════ */
+const ADMIN_PAGE = 50;
+const adminState = {
+  tab: 'dash',
+  users: { items: [], total: 0, offset: 0, q: '' },
+  families: { items: [], total: 0, offset: 0, q: '' },
+  audit: { items: [], total: 0, offset: 0, q: '' },
+};
+
+const STAT_LABELS = {
+  users_total: 'Пользователей', users_active: 'Активных', users_blocked: 'Заблокировано',
+  superadmins: 'Суперадминов', users_new_7d: 'Новых за 7 дней',
+  families_total: 'Семей', families_new_7d: 'Новых семей за 7 дней',
+  members_active: 'Активных участий', messages_total: 'Сообщений',
+  sos_active: 'Активных SOS', push_subscriptions: 'Push-подписок',
+};
+
+function openAdmin() {
+  closeModals();
+  showScreen('admin');
+  setAdminTab('dash');
+}
+
+function setAdminTab(tab) {
+  adminState.tab = tab;
+  $$('#admin-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.atab === tab));
+  $$('.admin-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.apane !== tab));
+  if (tab === 'dash') loadDash();
+  else if (tab === 'users') loadUsers();
+  else if (tab === 'families') loadFamilies();
+  else if (tab === 'audit') loadAudit();
+}
+
+$('#admin-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-atab]');
+  if (btn) setAdminTab(btn.dataset.atab);
+});
+$('#btn-open-admin').addEventListener('click', openAdmin);
+$('#btn-admin-back').addEventListener('click', () => { showScreen('app'); });
+$('#btn-admin-logout').addEventListener('click', logout);
+
+function adminPager(container, st, reload) {
+  if (st.total <= ADMIN_PAGE) { container.innerHTML = ''; return; }
+  const from = st.offset + 1;
+  const to = Math.min(st.offset + ADMIN_PAGE, st.total);
+  const prevDis = st.offset === 0 ? 'disabled' : '';
+  const nextDis = to >= st.total ? 'disabled' : '';
+  container.innerHTML = `
+    <button class="btn small soft" data-page="prev" ${prevDis}>← Назад</button>
+    <span class="pager-info">${from}–${to} из ${st.total}</span>
+    <button class="btn small soft" data-page="next" ${nextDis}>Вперёд →</button>`;
+  container.onclick = (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (!b || b.disabled) return;
+    st.offset += b.dataset.page === 'next' ? ADMIN_PAGE : -ADMIN_PAGE;
+    if (st.offset < 0) st.offset = 0;
+    reload();
+  };
+}
+
+/* ── Дашборд ── */
+async function loadDash() {
+  try {
+    const s = await api('/admin/stats');
+    const cells = Object.keys(STAT_LABELS).map((k) =>
+      `<div class="stat-card"><div class="stat-num">${esc(s[k])}</div><div class="stat-label">${STAT_LABELS[k]}</div></div>`);
+    cells.push(`<div class="stat-card ${s.push_enabled ? 'ok' : 'off'}"><div class="stat-num">${s.push_enabled ? '✓' : '—'}</div><div class="stat-label">Push настроен</div></div>`);
+    cells.push(`<div class="stat-card ${s.smtp_configured ? 'ok' : 'off'}"><div class="stat-num">${s.smtp_configured ? '✓' : '—'}</div><div class="stat-label">SMTP настроен</div></div>`);
+    $('#stat-grid').innerHTML = cells.join('');
+  } catch (err) { showError(err); }
+}
+
+/* ── Пользователи ── */
+async function loadUsers() {
+  const st = adminState.users;
+  try {
+    const qs = `limit=${ADMIN_PAGE}&offset=${st.offset}` + (st.q ? `&q=${encodeURIComponent(st.q)}` : '');
+    const page = await api(`/admin/users?${qs}`);
+    st.items = page.items; st.total = page.total;
+    renderUsers();
+  } catch (err) { showError(err); }
+}
+
+function userBadges(u) {
+  let b = '';
+  if (u.is_superadmin) b += '<span class="admin-badge sa">🛡 админ</span>';
+  if (!u.is_active) b += '<span class="admin-badge blocked">заблокирован</span>';
+  return b;
+}
+
+function renderUsers() {
+  const st = adminState.users;
+  if (!st.items.length) { $('#users-list').innerHTML = '<div class="admin-empty">Ничего не найдено</div>'; }
+  else $('#users-list').innerHTML = st.items.map((u) => `
+    <div class="admin-row" data-uid="${u.id}">
+      ${avatarHtml(u.id, u.display_name, u.avatar_url)}
+      <div class="admin-row-main">
+        <div class="admin-row-title">${esc(u.display_name)} ${userBadges(u)}</div>
+        <div class="admin-row-sub">${esc(u.email)} · семей: ${u.families_count} · ${fmtDate(u.created_at)}</div>
+      </div>
+      <div class="admin-row-actions">
+        <button class="btn tiny soft" data-act="user-detail">Детали</button>
+        <button class="btn tiny soft" data-act="user-reset">Сброс пароля</button>
+        <button class="btn tiny ${u.is_active ? 'warn' : 'ok'}" data-act="user-block">${u.is_active ? 'Заблокировать' : 'Разблокировать'}</button>
+        <button class="btn tiny danger" data-act="user-delete">Удалить</button>
+      </div>
+    </div>`).join('');
+  adminPager($('#users-pager'), st, loadUsers);
+}
+
+$('#users-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = +e.target.closest('.admin-row').dataset.uid;
+  const u = adminState.users.items.find((x) => x.id === id);
+  const act = btn.dataset.act;
+  try {
+    if (act === 'user-detail') return showUserDetail(id);
+    if (act === 'user-reset') {
+      const r = await api(`/admin/users/${id}/reset-password`, { method: 'POST' });
+      await copyText(r.reset_url, 'Ссылка сброса скопирована 📋');
+      return;
+    }
+    if (act === 'user-block') {
+      const block = u.is_active;
+      await api(`/admin/users/${id}/${block ? 'block' : 'unblock'}`, { method: 'POST' });
+      toast(block ? 'Пользователь заблокирован' : 'Пользователь разблокирован', 'success');
+      return loadUsers();
+    }
+    if (act === 'user-delete') {
+      if (!confirm(`Удалить пользователя «${u.display_name}» (${u.email})? Действие необратимо.`)) return;
+      await api(`/admin/users/${id}`, { method: 'DELETE' });
+      toast('Пользователь удалён', 'success');
+      return loadUsers();
+    }
+  } catch (err) { showError(err); }
+});
+
+$('#users-search').addEventListener('input', (e) => {
+  adminState.users.q = e.target.value.trim();
+  adminState.users.offset = 0;
+  clearTimeout(adminState.users._t);
+  adminState.users._t = setTimeout(loadUsers, 300);
+});
+
+async function showUserDetail(id) {
+  try {
+    const u = await api(`/admin/users/${id}`);
+    const rows = u.memberships.length
+      ? u.memberships.map((m) => `<li>${esc(m.family_name)} — <span class="chip ${m.role}">${ROLE_RU[m.role]}</span> <span class="hint">с ${fmtDate(m.joined_at)}</span></li>`).join('')
+      : '<li class="hint">Не состоит ни в одной семье</li>';
+    $('#admin-detail-body').innerHTML = `
+      <div class="detail-head">${avatarHtml(u.id, u.display_name, u.avatar_url, 'big')}
+        <div><h3>${esc(u.display_name)} ${userBadges(u)}</h3><p class="hint">${esc(u.email)}</p></div></div>
+      <p class="hint">Зарегистрирован: ${fmtDateTime(u.created_at)} · ID ${u.id}</p>
+      <h4>Семьи (${u.memberships.length})</h4>
+      <ul class="detail-list">${rows}</ul>`;
+    openModal('#modal-admin-detail');
+  } catch (err) { showError(err); }
+}
+
+/* ── Семьи ── */
+async function loadFamilies() {
+  const st = adminState.families;
+  try {
+    const qs = `limit=${ADMIN_PAGE}&offset=${st.offset}` + (st.q ? `&q=${encodeURIComponent(st.q)}` : '');
+    const page = await api(`/admin/families?${qs}`);
+    st.items = page.items; st.total = page.total;
+    renderFamilies();
+  } catch (err) { showError(err); }
+}
+
+function renderFamilies() {
+  const st = adminState.families;
+  if (!st.items.length) { $('#families-list').innerHTML = '<div class="admin-empty">Ничего не найдено</div>'; }
+  else $('#families-list').innerHTML = st.items.map((f) => `
+    <div class="admin-row" data-fid="${f.id}">
+      <span class="avatar" style="background:${avatarColor(f.id)}">${esc((f.name[0] || '?').toUpperCase())}</span>
+      <div class="admin-row-main">
+        <div class="admin-row-title">${esc(f.name)}</div>
+        <div class="admin-row-sub">участников: ${f.members_count} · сообщений: ${f.messages_count} · владелец: ${esc(f.owners.join(', ') || '—')}</div>
+      </div>
+      <div class="admin-row-actions">
+        <button class="btn tiny soft" data-act="family-detail">Детали</button>
+        <button class="btn tiny danger" data-act="family-delete">Удалить</button>
+      </div>
+    </div>`).join('');
+  adminPager($('#families-pager'), st, loadFamilies);
+}
+
+$('#families-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = +e.target.closest('.admin-row').dataset.fid;
+  const f = adminState.families.items.find((x) => x.id === id);
+  try {
+    if (btn.dataset.act === 'family-detail') return showFamilyDetail(id);
+    if (btn.dataset.act === 'family-delete') {
+      if (!confirm(`Удалить семью «${f.name}» со всем чатом, событиями и приглашениями? Действие необратимо.`)) return;
+      await api(`/admin/families/${id}`, { method: 'DELETE' });
+      toast('Семья удалена', 'success');
+      return loadFamilies();
+    }
+  } catch (err) { showError(err); }
+});
+
+$('#families-search').addEventListener('input', (e) => {
+  adminState.families.q = e.target.value.trim();
+  adminState.families.offset = 0;
+  clearTimeout(adminState.families._t);
+  adminState.families._t = setTimeout(loadFamilies, 300);
+});
+
+async function showFamilyDetail(id) {
+  try {
+    const f = await api(`/admin/families/${id}`);
+    const rows = f.members.map((m) => `<li>${avatarHtml(m.user_id, m.display_name, null)} <span>${esc(m.display_name || ('#' + m.user_id))}</span> <span class="chip ${m.role}">${ROLE_RU[m.role]}</span> <span class="hint">${esc(m.email)}</span></li>`).join('');
+    $('#admin-detail-body').innerHTML = `
+      <h3>${esc(f.name)}</h3>
+      <p class="hint">ID ${f.id} · создана ${fmtDateTime(f.created_at)} · сообщений: ${f.messages_count}</p>
+      <h4>Участники (${f.members_count})</h4>
+      <ul class="detail-list members-detail">${rows || '<li class="hint">Нет активных участников</li>'}</ul>`;
+    openModal('#modal-admin-detail');
+  } catch (err) { showError(err); }
+}
+
+/* ── Аудит ── */
+async function loadAudit() {
+  const st = adminState.audit;
+  try {
+    const qs = `limit=${ADMIN_PAGE}&offset=${st.offset}` + (st.q ? `&action=${encodeURIComponent(st.q)}` : '');
+    const page = await api(`/admin/audit?${qs}`);
+    st.items = page.items; st.total = page.total;
+    renderAudit();
+  } catch (err) { showError(err); }
+}
+
+function renderAudit() {
+  const st = adminState.audit;
+  if (!st.items.length) { $('#audit-list').innerHTML = '<div class="admin-empty">Записей нет</div>'; }
+  else $('#audit-list').innerHTML = st.items.map((a) => {
+    const meta = a.meta && Object.keys(a.meta).length ? ' · ' + esc(JSON.stringify(a.meta)) : '';
+    const who = a.actor_email ? esc(a.actor_email) : (a.actor_user_id ? 'user#' + a.actor_user_id : 'система');
+    const fam = a.family_id ? ` · семья #${a.family_id}` : '';
+    return `<div class="audit-row">
+      <code class="audit-action">${esc(a.action)}</code>
+      <div class="admin-row-sub">${who}${fam}${meta}</div>
+      <div class="audit-time">${fmtDateTime(a.created_at)}</div>
+    </div>`;
+  }).join('');
+  adminPager($('#audit-pager'), st, loadAudit);
+}
+
+$('#audit-search').addEventListener('input', (e) => {
+  adminState.audit.q = e.target.value.trim();
+  adminState.audit.offset = 0;
+  clearTimeout(adminState.audit._t);
+  adminState.audit._t = setTimeout(loadAudit, 300);
 });
 
 /* ═══════════════ Старт ═══════════════ */

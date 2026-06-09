@@ -79,15 +79,13 @@ def change_password(
     db.commit()
 
 
-def request_password_reset(db: Session, *, email: str) -> None:
-    """Выдать токен сброса и отправить ссылку на почту.
+def issue_reset_token(db: Session, *, user: User) -> tuple[str, datetime]:
+    """Создать одноразовый токен сброса пароля для пользователя.
 
-    Всегда завершается успешно — существование email не раскрывается.
+    Гасит прежние активные токены пользователя, коммитит и возвращает
+    (сырой_токен, срок_действия). Переиспользуется самообслуживанием
+    (request_password_reset) и SuperAdmin Console.
     """
-    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
-    if user is None:
-        return
-
     now = utcnow()
     # Старые активные токены пользователя гасим: действует только последний.
     db.execute(
@@ -101,16 +99,36 @@ def request_password_reset(db: Session, *, email: str) -> None:
 
     settings = get_settings()
     token = secrets.token_urlsafe(32)
+    expires_at = now + timedelta(minutes=settings.reset_token_ttl_minutes)
     db.add(
         PasswordResetToken(
             user_id=user.id,
             token_hash=_hash_token(token),
-            expires_at=now + timedelta(minutes=settings.reset_token_ttl_minutes),
+            expires_at=expires_at,
         )
     )
     db.commit()
+    return token, expires_at
 
-    link = f"{settings.base_url}/?reset={token}"
+
+def reset_link_for(token: str) -> str:
+    """Полная ссылка для сброса пароля по сырому токену."""
+    return f"{get_settings().base_url}/?reset={token}"
+
+
+def request_password_reset(db: Session, *, email: str) -> None:
+    """Выдать токен сброса и отправить ссылку на почту.
+
+    Всегда завершается успешно — существование email не раскрывается.
+    """
+    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    if user is None:
+        return
+
+    settings = get_settings()
+    token, _ = issue_reset_token(db, user=user)
+
+    link = reset_link_for(token)
     get_email_sender().send(
         to=user.email,
         subject="Сброс пароля — Семейная ячейка",
