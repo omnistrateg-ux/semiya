@@ -26,6 +26,7 @@ const state = {
   family: null,
   members: [],
   myMember: null,
+  invites: [],
   messages: [],
   events: [],
   notifications: [],
@@ -239,7 +240,17 @@ async function refreshAll() {
   state.messages = messages.items.slice().reverse(); // API отдаёт новые первыми
   state.events = events.items;
   state.notifications = notifs.items;
+
+  // Приглашения видны только тем, кто может приглашать (OWNER/ADULT).
+  if (canManage()) {
+    try { state.invites = await api(`/families/${fid}/invites`); }
+    catch { state.invites = []; }
+  } else {
+    state.invites = [];
+  }
+
   renderMembers();
+  renderInvites();
   renderMessages();
   renderSafety();
   renderNotifications();
@@ -321,6 +332,41 @@ $('#members-list').addEventListener('click', async (e) => {
       await refreshAll();
     } catch (err) { showError(err); }
   }
+});
+
+/* ═══════════════ Приглашения: список и отзыв ═══════════════ */
+function renderInvites() {
+  const block = $('#invites-block');
+  block.classList.toggle('hidden', state.invites.length === 0);
+  $('#invites-list').innerHTML = state.invites.map((inv) => `
+    <li class="invite-item">
+      <div class="invite-item-info">
+        <span class="chip ${inv.role}">${ROLE_RU[inv.role]}</span>
+        <code class="invite-item-code">${esc(inv.code.slice(0, 10))}…</code>
+      </div>
+      <button class="btn small ghost" data-revoke="${inv.id}" title="Отозвать">✕</button>
+    </li>`).join('');
+}
+
+$('#invites-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-revoke]');
+  if (!btn) return;
+  if (!confirm('Отозвать это приглашение? Код перестанет действовать.')) return;
+  try {
+    await api(`/families/${state.family.id}/invites/${btn.dataset.revoke}`, { method: 'DELETE' });
+    toast('Приглашение отозвано', 'success');
+    await refreshAll();
+  } catch (err) { showError(err); }
+});
+
+/* ═══════════════ Выход из семьи ═══════════════ */
+$('#btn-leave').addEventListener('click', async () => {
+  if (!confirm(`Выйти из семьи «${state.family.name}»? Вы потеряете доступ к чату и событиям.`)) return;
+  try {
+    await api(`/families/${state.family.id}/leave`, { method: 'POST' });
+    toast('Вы вышли из семьи', 'success');
+    await loadSession();
+  } catch (err) { showError(err); }
 });
 
 /* ═══════════════ Чат ═══════════════ */

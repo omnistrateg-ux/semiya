@@ -54,6 +54,30 @@ def create_invite(
     )
 
 
+@router.get("/families/{family_id}/invites", response_model=list[InviteOut])
+def list_invites(family_id: int, user: CurrentUser, db: DbSession):
+    return core.list_invites(db, family_id=family_id, user_id=user.id)
+
+
+@router.delete(
+    "/families/{family_id}/invites/{invite_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revoke_invite(family_id: int, invite_id: int, user: CurrentUser, db: DbSession):
+    core.revoke_invite(
+        db, family_id=family_id, user_id=user.id, invite_id=invite_id
+    )
+    return None
+
+
+@router.post(
+    "/families/{family_id}/leave", status_code=status.HTTP_204_NO_CONTENT
+)
+def leave_family(family_id: int, user: CurrentUser, db: DbSession):
+    core.leave_family(db, family_id=family_id, user_id=user.id)
+    return None
+
+
 # ----------------------------------------------------------------- members ----
 @router.get("/families/{family_id}/members", response_model=list[MemberOut])
 def list_members(family_id: int, user: CurrentUser, db: DbSession):

@@ -215,6 +215,70 @@ def accept_invite(db: Session, *, code: str, user_id: int) -> FamilyMember:
     return member  # type: ignore[return-value]
 
 
+def list_invites(
+    db: Session, *, family_id: int, user_id: int
+) -> list[FamilyInvite]:
+    """Активные (PENDING) приглашения семьи. Только для тех, кто может приглашать."""
+    member = require_member(db, family_id, user_id)
+    require_permission(member, Permission.INVITE_CREATE)
+    now = utcnow()
+    rows = db.execute(
+        select(FamilyInvite)
+        .where(
+            FamilyInvite.family_id == family_id,
+            FamilyInvite.status == InviteStatus.PENDING,
+            FamilyInvite.expires_at > now,
+        )
+        .order_by(FamilyInvite.created_at.desc())
+    ).scalars().all()
+    return list(rows)
+
+
+def revoke_invite(
+    db: Session, *, family_id: int, user_id: int, invite_id: int
+) -> None:
+    """Отозвать ещё не использованное приглашение."""
+    member = require_member(db, family_id, user_id)
+    require_permission(member, Permission.INVITE_CREATE)
+    invite = db.get(FamilyInvite, invite_id)
+    # Чужое/несуществующее приглашение -> 404 (приватность).
+    if invite is None or invite.family_id != family_id:
+        raise not_found("Invite not found")
+    if invite.status != InviteStatus.PENDING:
+        raise bad_request(
+            f"Invite cannot be revoked (status={invite.status.value})"
+        )
+    invite.status = InviteStatus.REVOKED
+    audit.record(
+        db,
+        action="invite.revoke",
+        actor_user_id=user_id,
+        family_id=family_id,
+        target_type="invite",
+        target_id=invite_id,
+    )
+    db.commit()
+
+
+def leave_family(db: Session, *, family_id: int, user_id: int) -> None:
+    """Добровольный выход из семьи. Последний OWNER выйти не может."""
+    member = require_member(db, family_id, user_id)
+    if member.role == Role.OWNER and count_active_owners(db, family_id) <= 1:
+        raise bad_request(
+            "The last OWNER cannot leave; transfer ownership first"
+        )
+    member.status = MemberStatus.REMOVED
+    audit.record(
+        db,
+        action="member.leave",
+        actor_user_id=user_id,
+        family_id=family_id,
+        target_type="member",
+        target_id=member.id,
+    )
+    db.commit()
+
+
 # ----------------------------------------------------------------- members ----
 def list_members(db: Session, *, family_id: int, user_id: int) -> list[FamilyMember]:
     require_member(db, family_id, user_id)

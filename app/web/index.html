@@ -11,7 +11,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
-<link rel="stylesheet" href="/static/styles.css?v=4">
+<link rel="stylesheet" href="/static/styles.css?v=5">
 <script>
 // Диагностика: любая ошибка JS показывается на экране (важно для мобильных,
 // где нет консоли разработчика).
@@ -157,12 +157,17 @@ window.addEventListener('error', function (e) {
         <button class="btn small primary hidden" id="btn-invite">+ Пригласить</button>
       </div>
       <ul class="members" id="members-list"></ul>
+      <div class="invites-block hidden" id="invites-block">
+        <p class="hint invites-title">Активные приглашения</p>
+        <ul class="invites" id="invites-list"></ul>
+      </div>
       <div class="status-actions">
         <p class="hint">Сообщить близким:</p>
         <div class="status-row">
           <button class="btn soft" id="btn-status-home">🏠 Я дома</button>
           <button class="btn soft" id="btn-status-ok">👌 Всё в порядке</button>
         </div>
+        <button class="btn link danger-link" id="btn-leave">Выйти из семьи</button>
       </div>
     </aside>
 
@@ -282,7 +287,7 @@ window.addEventListener('error', function (e) {
 </div>
 
 <div id="toasts"></div>
-<script src="/static/qr.js?v=4"></script>
-<script src="/static/app.js?v=4"></script>
+<script src="/static/qr.js?v=5"></script>
+<script src="/static/app.js?v=5"></script>
 </body>
 </html>
