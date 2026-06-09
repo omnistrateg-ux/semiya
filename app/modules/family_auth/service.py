@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -14,6 +15,59 @@ from app.core.timeutils import ensure_utc, utcnow
 from app.models.password_reset import PasswordResetToken
 from app.models.user import User
 from app.modules.family_email.sender import get_email_sender
+
+# Допустимые типы изображений для аватара -> расширение файла.
+_AVATAR_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+
+
+def avatars_dir() -> Path:
+    path = Path(get_settings().media_dir) / "avatars"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def update_profile(db: Session, *, user: User, display_name: str) -> User:
+    clean = (display_name or "").strip()
+    if not clean:
+        raise bad_request("Display name must not be empty")
+    user.display_name = clean
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def set_avatar(
+    db: Session, *, user: User, content: bytes, content_type: str | None
+) -> User:
+    ext = _AVATAR_TYPES.get((content_type or "").split(";")[0].strip().lower())
+    if ext is None:
+        raise bad_request("Unsupported image type (allowed: jpeg, png, webp, gif)")
+    if not content:
+        raise bad_request("Empty file")
+    if len(content) > get_settings().avatar_max_bytes:
+        raise bad_request("Image is too large")
+
+    directory = avatars_dir()
+    filename = f"{user.id}_{secrets.token_hex(8)}{ext}"
+    (directory / filename).write_bytes(content)
+
+    old = user.avatar_path
+    user.avatar_path = filename
+    db.commit()
+    db.refresh(user)
+
+    # Старый файл удаляем после успешного коммита (не критично, если не выйдет).
+    if old and old != filename:
+        try:
+            (directory / old).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return user
 
 
 def change_password(

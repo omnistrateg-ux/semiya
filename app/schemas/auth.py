@@ -41,4 +41,9 @@ class UserOut(BaseModel):
     id: int
     email: EmailStr
     display_name: str
+    avatar_url: str | None = None
     created_at: datetime
+
+
+class UpdateProfileIn(BaseModel):
+    display_name: str = Field(min_length=1, max_length=120)

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, File, UploadFile, status
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.deps import CurrentUser, DbSession
 from app.core.errors import bad_request, unauthorized
 from app.core.security import create_access_token, hash_password, verify_password
@@ -15,6 +16,7 @@ from app.schemas.auth import (
     RegisterIn,
     ResetPasswordIn,
     TokenOut,
+    UpdateProfileIn,
     UserOut,
 )
 
@@ -52,6 +54,27 @@ def login(payload: LoginIn, db: DbSession) -> TokenOut:
 @router.get("/auth/me", response_model=UserOut)
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.patch("/auth/me", response_model=UserOut)
+def update_profile(
+    payload: UpdateProfileIn, current_user: CurrentUser, db: DbSession
+) -> User:
+    return auth_service.update_profile(
+        db, user=current_user, display_name=payload.display_name
+    )
+
+
+@router.post("/auth/me/avatar", response_model=UserOut)
+async def upload_avatar(
+    current_user: CurrentUser, db: DbSession, file: UploadFile = File(...)
+) -> User:
+    # Ограничиваем чтение размером из настроек (+1 байт для детекции превышения).
+    limit = get_settings().avatar_max_bytes
+    content = await file.read(limit + 1)
+    return auth_service.set_avatar(
+        db, user=current_user, content=content, content_type=file.content_type
+    )
 
 
 @router.post("/auth/change-password", status_code=status.HTTP_204_NO_CONTENT)

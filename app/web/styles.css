@@ -93,7 +93,16 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
   background: var(--primary); color: #fff;
   font-size: 13px; font-weight: 700; flex: none;
   box-shadow: inset 0 -2px 4px rgba(0,0,0,.12);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  overflow: hidden;
 }
+
+/* ── Профиль ── */
+.profile-avatar-row { display: flex; align-items: center; gap: 16px; margin: 6px 0 18px; }
+.profile-avatar { width: 72px; height: 72px; font-size: 24px; }
+.profile-sep { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
+.profile-pwd summary { font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; padding: 4px 0; }
+.profile-pwd[open] summary { margin-bottom: 10px; }
 
 /* ═══════════════ Экран входа / онбординг ═══════════════ */
 .screen-auth { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 28px 16px; }

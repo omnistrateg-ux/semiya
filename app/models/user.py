@@ -18,6 +18,15 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(120))
+    # Имя файла аватара в каталоге media/avatars (без пути). NULL — нет фото.
+    avatar_path: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow
     )
+
+    @property
+    def avatar_url(self) -> str | None:
+        """Публичный URL аватара для API/UI (None, если фото не загружено)."""
+        if not self.avatar_path:
+            return None
+        return f"/media/avatars/{self.avatar_path}"

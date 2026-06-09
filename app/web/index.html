@@ -11,7 +11,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
-<link rel="stylesheet" href="/static/styles.css?v=5">
+<link rel="stylesheet" href="/static/styles.css?v=6">
 <script>
 // Диагностика: любая ошибка JS показывается на экране (важно для мобильных,
 // где нет консоли разработчика).
@@ -252,22 +252,44 @@ window.addEventListener('error', function (e) {
   </div>
 </div>
 
-<div class="modal hidden" id="modal-password">
+<div class="modal hidden" id="modal-profile">
   <div class="card modal-card">
     <div class="modal-grip"></div>
-    <h3>Сменить пароль</h3>
-    <form id="form-change-password">
-      <label>Текущий пароль
-        <input type="password" name="current_password" required placeholder="••••••••" autocomplete="current-password">
-      </label>
-      <label>Новый пароль
-        <input type="password" name="new_password" required minlength="6" placeholder="Минимум 6 символов" autocomplete="new-password">
+    <h3>Профиль</h3>
+    <div class="profile-avatar-row">
+      <span class="avatar profile-avatar" id="profile-avatar-preview">?</span>
+      <div>
+        <button class="btn small soft" type="button" id="btn-pick-avatar">Загрузить фото</button>
+        <p class="hint" style="margin:6px 0 0">JPEG, PNG, WebP или GIF, до 2 МБ</p>
+      </div>
+      <input type="file" id="avatar-file" accept="image/*" hidden>
+    </div>
+    <form id="form-update-profile">
+      <label>Ваше имя
+        <input name="display_name" required maxlength="120" autocomplete="name">
       </label>
       <div class="modal-actions">
-        <button class="btn ghost" type="button" data-close>Отмена</button>
-        <button class="btn primary" type="submit">Сохранить</button>
+        <button class="btn primary" type="submit">Сохранить имя</button>
       </div>
     </form>
+    <hr class="profile-sep">
+    <details class="profile-pwd">
+      <summary>Сменить пароль</summary>
+      <form id="form-change-password">
+        <label>Текущий пароль
+          <input type="password" name="current_password" required placeholder="••••••••" autocomplete="current-password">
+        </label>
+        <label>Новый пароль
+          <input type="password" name="new_password" required minlength="6" placeholder="Минимум 6 символов" autocomplete="new-password">
+        </label>
+        <div class="modal-actions">
+          <button class="btn primary" type="submit">Обновить пароль</button>
+        </div>
+      </form>
+    </details>
+    <div class="modal-actions">
+      <button class="btn ghost" type="button" data-close>Закрыть</button>
+    </div>
   </div>
 </div>
 
@@ -287,7 +309,7 @@ window.addEventListener('error', function (e) {
 </div>
 
 <div id="toasts"></div>
-<script src="/static/qr.js?v=5"></script>
-<script src="/static/app.js?v=5"></script>
+<script src="/static/qr.js?v=6"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

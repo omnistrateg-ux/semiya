@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routers import api_router
 from app.core.config import get_settings
+from app.modules.family_auth.service import avatars_dir
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -16,6 +17,10 @@ app.include_router(api_router)
 
 # Веб-интерфейс: лёгкий SPA без сборки, отдаётся самим приложением.
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+# Загруженные аватары (каталог создаётся при старте).
+app.mount(
+    "/media/avatars", StaticFiles(directory=avatars_dir()), name="avatars"
+)
 
 
 @app.get("/", include_in_schema=False)

@@ -70,6 +70,11 @@ class FamilyMember(Base):
         """Имя пользователя для API/UI (MemberOut.display_name)."""
         return self.user.display_name if self.user is not None else None
 
+    @property
+    def avatar_url(self) -> str | None:
+        """URL аватара пользователя для API/UI (MemberOut.avatar_url)."""
+        return self.user.avatar_url if self.user is not None else None
+
 
 class FamilyInvite(Base):
     __tablename__ = "family_invites"

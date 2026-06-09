@@ -14,6 +14,7 @@ class MemberOut(BaseModel):
     family_id: int
     user_id: int
     display_name: str | None = None
+    avatar_url: str | None = None
     role: Role
     status: MemberStatus
     joined_at: datetime

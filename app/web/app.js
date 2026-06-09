@@ -19,6 +19,35 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
 const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const avatarColor = (uid) => `hsl(${(uid * 57) % 360} 36% 45%)`;
 
+// HTML аватара: фото, если есть, иначе цветные инициалы.
+function avatarHtml(uid, name, avatarUrl, extraClass) {
+  const cls = `avatar${extraClass ? ' ' + extraClass : ''}`;
+  if (avatarUrl) {
+    return `<span class="${cls}" style="background-image:url('${esc(avatarUrl)}')"></span>`;
+  }
+  return `<span class="${cls}" style="background:${avatarColor(uid)}">${esc(initials(name))}</span>`;
+}
+
+// Применить аватар к существующему элементу (шапка, превью профиля).
+function renderAvatarEl(el, uid, name, avatarUrl) {
+  if (avatarUrl) {
+    el.textContent = '';
+    el.style.background = '';
+    el.style.backgroundImage = `url('${avatarUrl}')`;
+  } else {
+    el.style.backgroundImage = '';
+    el.style.background = avatarColor(uid);
+    el.textContent = initials(name);
+  }
+}
+
+// Найти данные участника по user_id (для аватара в чате).
+function memberAvatarUrl(uid) {
+  if (state.me && uid === state.me.id) return state.me.avatar_url;
+  const m = state.members.find((mm) => mm.user_id === uid);
+  return m && m.avatar_url;
+}
+
 /* ═══════════════ Состояние ═══════════════ */
 const state = {
   token: null,
@@ -144,8 +173,46 @@ $('#form-reset').addEventListener('submit', async (e) => {
   } catch (err) { showError(err); }
 });
 
-/* ── Смена пароля из профиля ── */
-$('#user-chip').addEventListener('click', () => openModal('#modal-password'));
+/* ── Профиль: имя, аватар, пароль ── */
+$('#user-chip').addEventListener('click', () => {
+  $('#form-update-profile').display_name.value = state.me.display_name;
+  renderAvatarEl($('#profile-avatar-preview'), state.me.id, state.me.display_name, state.me.avatar_url);
+  openModal('#modal-profile');
+});
+
+$('#form-update-profile').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const display_name = new FormData(e.target).get('display_name');
+  try {
+    state.me = await api('/auth/me', { method: 'PATCH', body: { display_name } });
+    renderHeader();
+    await refreshAll();
+    toast('Имя обновлено ✔', 'success');
+  } catch (err) { showError(err); }
+});
+
+$('#btn-pick-avatar').addEventListener('click', () => $('#avatar-file').click());
+$('#avatar-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const headers = { Authorization: `Bearer ${state.token}` };
+    const res = await fetch('/auth/me/avatar', { method: 'POST', headers, body: fd });
+    if (!res.ok) {
+      const d = await res.json().catch(() => null);
+      throw new Error((d && d.detail) || 'Не удалось загрузить фото');
+    }
+    state.me = await res.json();
+    renderAvatarEl($('#profile-avatar-preview'), state.me.id, state.me.display_name, state.me.avatar_url);
+    renderHeader();
+    await refreshAll();
+    toast('Фото обновлено ✔', 'success');
+  } catch (err) { showError(err); }
+  e.target.value = '';
+});
+
 $('#form-change-password').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -270,9 +337,7 @@ function stopPolling() {
 function renderHeader() {
   $('#family-name').textContent = state.family.name;
   $('#user-name').textContent = state.me.display_name;
-  const av = $('#user-avatar');
-  av.textContent = initials(state.me.display_name);
-  av.style.background = avatarColor(state.me.id);
+  renderAvatarEl($('#user-avatar'), state.me.id, state.me.display_name, state.me.avatar_url);
 }
 
 /* ═══════════════ Семья ═══════════════ */
@@ -288,7 +353,7 @@ function renderMembers() {
       ? `<button class="member-menu-btn" data-member-menu="${m.id}" title="Управление">⋯</button>` : '';
     return `
       <li class="member" data-member="${m.id}">
-        <span class="avatar" style="background:${avatarColor(m.user_id)}">${esc(initials(name))}</span>
+        ${avatarHtml(m.user_id, name, m.avatar_url)}
         <div class="member-info">
           <div class="member-name">${esc(name)}${isMe ? ' <span class="you">(вы)</span>' : ''}</div>
           <span class="chip ${m.role}">${ROLE_RU[m.role]}</span>
@@ -396,8 +461,7 @@ function renderMessages() {
     const compact = prevSender === m.sender_id;
     prevSender = m.sender_id;
     const name = memberName(m.sender_id);
-    const avatar = mine ? '' :
-      `<span class="avatar" style="background:${avatarColor(m.sender_id)}">${esc(initials(name))}</span>`;
+    const avatar = mine ? '' : avatarHtml(m.sender_id, name, memberAvatarUrl(m.sender_id));
     const author = mine || compact ? '' :
       `<div class="msg-author" style="color:${avatarColor(m.sender_id)}">${esc(name)}</div>`;
     return `${sep}
