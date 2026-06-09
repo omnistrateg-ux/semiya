@@ -43,6 +43,9 @@ class SafetyEvent(Base):
     )
     triggered_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     dedup_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Координаты места SOS (опционально — если пользователь дал геодоступ).
+    lat: Mapped[float | None] = mapped_column(nullable=True)
+    lon: Mapped[float | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow
     )
@@ -61,3 +64,13 @@ class SafetyEvent(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    @property
+    def map_url(self) -> str | None:
+        """Ссылка на OpenStreetMap с меткой (если есть координаты)."""
+        if self.lat is None or self.lon is None:
+            return None
+        return (
+            f"https://www.openstreetmap.org/?mlat={self.lat}&mlon={self.lon}"
+            f"#map=17/{self.lat}/{self.lon}"
+        )

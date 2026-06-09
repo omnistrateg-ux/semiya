@@ -46,6 +46,8 @@ def create_sos(
     user_id: int,
     dedup_key: str | None = None,
     note: str | None = None,
+    lat: float | None = None,
+    lon: float | None = None,
 ) -> SafetyEvent:
     member = require_member(db, family_id, user_id)
     require_permission(member, Permission.SOS_CREATE)
@@ -64,12 +66,16 @@ def create_sos(
 
     settings = get_settings()
     now = utcnow()
+    # Координаты учитываются только если переданы обе.
+    has_coords = lat is not None and lon is not None
     event = SafetyEvent(
         family_id=family_id,
         type=SafetyType.SOS,
         status=SafetyStatus.ACTIVE,
         triggered_by=user_id,
         dedup_key=dedup_key,
+        lat=lat if has_coords else None,
+        lon=lon if has_coords else None,
         created_at=now,
         cancel_deadline_at=now
         + timedelta(seconds=settings.sos_cancel_window_seconds),
@@ -93,6 +99,8 @@ def create_sos(
 
     # Системное сообщение в основную беседу.
     body = "SOS: запрошена помощь" + (f" — {note.strip()}" if note else "")
+    if event.map_url:
+        body += f"\n📍 Местоположение: {event.map_url}"
     messaging.post_system_message(db, family_id=family_id, body=body)
 
     # In-app уведомления OWNER/ADULT, исключая инициатора.

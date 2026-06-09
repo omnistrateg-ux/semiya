@@ -17,6 +17,16 @@ const fmtDateTime = (s) => `${fmtDate(s)}, ${fmtTime(s)}`;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+// Экранирует текст и превращает http(s)-ссылки в кликабельные (для системных сообщений).
+function linkify(text) {
+  return String(text == null ? '' : text)
+    .split(/(https?:\/\/[^\s]+)/g)
+    .map((part, i) => i % 2
+      ? `<a href="${esc(part)}" target="_blank" rel="noopener">📍 на карте</a>`
+      : esc(part))
+    .join('');
+}
 const avatarColor = (uid) => `hsl(${(uid * 57) % 360} 36% 45%)`;
 
 // HTML аватара: фото, если есть, иначе цветные инициалы.
@@ -454,7 +464,7 @@ function renderMessages() {
 
     if (m.type === 'SYSTEM') {
       prevSender = null;
-      return `${sep}<div class="msg system"><div class="msg-col"><div class="bubble">${esc(m.body)}<span class="msg-time">${fmtTime(m.created_at)}</span></div></div></div>`;
+      return `${sep}<div class="msg system"><div class="msg-col"><div class="bubble">${linkify(m.body)}<span class="msg-time">${fmtTime(m.created_at)}</span></div></div></div>`;
     }
 
     const mine = m.sender_id === state.me.id;
@@ -518,10 +528,13 @@ function renderSafety() {
     if (canManage()) buttons.push(`<button class="btn soft" data-resolve="${ev.id}">Завершить</button>`);
     if (mine && ev.status === 'ACTIVE' && Date.now() < deadline)
       buttons.push(`<button class="btn ghost" data-cancel="${ev.id}">Отменить <span class="countdown" data-deadline="${deadline}"></span></button>`);
+    const mapLink = ev.map_url
+      ? `<a class="map-link" href="${esc(ev.map_url)}" target="_blank" rel="noopener">📍 Показать на карте</a>` : '';
     return `
       <div class="event-card ${ev.status === 'ACKED' ? 'acked' : ''}">
         <h4>🆘 SOS — ${esc(memberName(ev.triggered_by))}</h4>
         <p class="hint">${fmtDateTime(ev.created_at)}${ev.status === 'ACKED' ? ` · принял: ${esc(memberName(ev.acked_by))}` : ''}</p>
+        ${mapLink}
         <div class="row">${buttons.join('')}</div>
       </div>`;
   }).join('');
@@ -570,15 +583,36 @@ $('#active-events').addEventListener('click', async (e) => {
 });
 
 $('#btn-sos').addEventListener('click', () => openModal('#modal-sos'));
+
+// Получить координаты, если пользователь разрешит. Никогда не отклоняется:
+// при отказе/ошибке/таймауте возвращает null — SOS уходит и без геолокации.
+function tryGetLocation() {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  });
+}
+
 $('#btn-confirm-sos').addEventListener('click', async () => {
   const note = $('#sos-note').value.trim();
+  const btn = $('#btn-confirm-sos');
+  btn.disabled = true;
+  btn.textContent = 'Определяем место…';
+  const loc = await tryGetLocation();
+  btn.textContent = 'Отправить SOS';
+  btn.disabled = false;
   try {
     await api(`/families/${state.family.id}/safety/sos`, {
-      method: 'POST', body: { note: note || null },
+      method: 'POST',
+      body: { note: note || null, lat: loc && loc.lat, lon: loc && loc.lon },
     });
     closeModals();
     $('#sos-note').value = '';
-    toast('SOS отправлен — семья уведомлена', 'success');
+    toast(loc ? 'SOS отправлен с местоположением' : 'SOS отправлен — семья уведомлена', 'success');
     await refreshAll();
   } catch (err) { showError(err); }
 });

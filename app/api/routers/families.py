@@ -162,6 +162,8 @@ def create_sos(family_id: int, payload: SosIn, user: CurrentUser, db: DbSession)
         user_id=user.id,
         dedup_key=payload.dedup_key,
         note=payload.note,
+        lat=payload.lat,
+        lon=payload.lon,
     )
 
 

@@ -366,6 +366,14 @@ label input, label select, label textarea { margin-top: 6px; font-weight: 400; }
 .event-card h4 { margin: 0 0 4px; font-size: 14.5px; }
 .event-card .hint { margin: 2px 0; }
 .event-card .countdown { font-weight: 700; color: var(--danger-dark); }
+.event-card .map-link {
+  display: inline-block; margin: 4px 0 2px;
+  font-size: 13px; font-weight: 600; color: var(--primary-dark);
+  text-decoration: none; background: var(--primary-soft);
+  padding: 5px 12px; border-radius: 999px;
+}
+.event-card .map-link:hover { background: #d3e5db; }
+.msg.system .bubble a { color: var(--primary-dark); font-weight: 700; }
 .event-card .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .event-card .btn { padding: 9px 16px; min-height: 38px; font-size: 13px; }
 

@@ -10,6 +10,9 @@ from app.models.enums import SafetyStatus, SafetyType
 class SosIn(BaseModel):
     dedup_key: str | None = Field(default=None, max_length=128)
     note: str | None = Field(default=None, max_length=500)
+    # Координаты опциональны: SOS отправляется и без них.
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
 
 
 class StatusIn(BaseModel):
@@ -31,3 +34,6 @@ class SafetyEventOut(BaseModel):
     acked_at: datetime | None
     resolved_by: int | None
     resolved_at: datetime | None
+    lat: float | None = None
+    lon: float | None = None
+    map_url: str | None = None
