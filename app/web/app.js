@@ -188,6 +188,7 @@ $('#user-chip').addEventListener('click', () => {
   $('#form-update-profile').display_name.value = state.me.display_name;
   renderAvatarEl($('#profile-avatar-preview'), state.me.id, state.me.display_name, state.me.avatar_url);
   openModal('#modal-profile');
+  refreshPushUi().catch(() => {});
 });
 
 $('#form-update-profile').addEventListener('submit', async (e) => {
@@ -730,6 +731,90 @@ if ('serviceWorker' in navigator) {
   // Работает только в secure context (https или localhost) — иначе тихо пропускаем.
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
+
+/* ═══════════════ Web Push ═══════════════ */
+const pushSupported = () =>
+  'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function urlBase64ToUint8Array(base64) {
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function pushState() {
+  // Возвращает 'unsupported' | 'unavailable' | 'on' | 'off'.
+  if (!pushSupported()) return 'unsupported';
+  let key;
+  try { key = (await api('/push/vapid-public-key')).public_key; }
+  catch { return 'unavailable'; }
+  if (!key) return 'unavailable';
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  return sub ? 'on' : 'off';
+}
+
+async function enablePush() {
+  const { public_key: key } = await api('/push/vapid-public-key');
+  if (!key) throw new Error('Push не настроен на сервере');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Разрешение на уведомления не выдано');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(key),
+  });
+  const json = sub.toJSON();
+  await api('/push/subscribe', { method: 'POST', body: {
+    endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+  }});
+}
+
+async function disablePush() {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  }
+}
+
+async function refreshPushUi() {
+  const st = await pushState();
+  const row = $('#push-row');
+  const sep = $('.push-sep');
+  const show = st === 'on' || st === 'off';
+  row.classList.toggle('hidden', !show);
+  sep.classList.toggle('hidden', !show);
+  if (!show) return;
+  const btn = $('#btn-push-toggle');
+  if (st === 'on') {
+    $('#push-status').textContent = 'Включены на этом устройстве';
+    btn.textContent = 'Выключить';
+    btn.dataset.action = 'off';
+  } else {
+    $('#push-status').textContent = 'Сигналы SOS и сообщения на это устройство';
+    btn.textContent = 'Включить';
+    btn.dataset.action = 'on';
+  }
+}
+
+$('#btn-push-toggle').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    if (btn.dataset.action === 'on') {
+      await enablePush();
+      toast('Push-уведомления включены 🔔', 'success');
+    } else {
+      await disablePush();
+      toast('Push-уведомления выключены', 'success');
+    }
+    await refreshPushUi();
+  } catch (err) { showError(err); }
+  btn.disabled = false;
+});
 
 /* ═══════════════ Старт ═══════════════ */
 (async function init() {

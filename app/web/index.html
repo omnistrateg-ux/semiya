@@ -11,7 +11,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
-<link rel="stylesheet" href="/static/styles.css?v=7">
+<link rel="stylesheet" href="/static/styles.css?v=8">
 <script>
 // Диагностика: любая ошибка JS показывается на экране (важно для мобильных,
 // где нет консоли разработчика).
@@ -273,6 +273,14 @@ window.addEventListener('error', function (e) {
       </div>
     </form>
     <hr class="profile-sep">
+    <div class="push-row hidden" id="push-row">
+      <div>
+        <div class="push-title">Push-уведомления</div>
+        <p class="hint" id="push-status" style="margin:2px 0 0">Сигналы SOS и сообщения на это устройство</p>
+      </div>
+      <button class="btn small soft" type="button" id="btn-push-toggle">Включить</button>
+    </div>
+    <hr class="profile-sep push-sep hidden">
     <details class="profile-pwd">
       <summary>Сменить пароль</summary>
       <form id="form-change-password">
@@ -309,7 +317,7 @@ window.addEventListener('error', function (e) {
 </div>
 
 <div id="toasts"></div>
-<script src="/static/qr.js?v=7"></script>
-<script src="/static/app.js?v=7"></script>
+<script src="/static/qr.js?v=8"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>

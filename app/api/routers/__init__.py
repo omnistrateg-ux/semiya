@@ -5,6 +5,7 @@ from app.api.routers import (
     families,
     invites,
     notifications,
+    push,
     safety,
 )
 
@@ -14,3 +15,4 @@ api_router.include_router(families.router)
 api_router.include_router(invites.router)
 api_router.include_router(safety.router)
 api_router.include_router(notifications.router)
+api_router.include_router(push.router)

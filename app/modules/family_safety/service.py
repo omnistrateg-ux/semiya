@@ -22,6 +22,7 @@ from app.modules.family_audit import service as audit
 from app.modules.family_core.access import require_member, require_permission
 from app.modules.family_messaging import service as messaging
 from app.modules.family_notifications import dispatcher
+from app.modules.family_push import service as push
 from app.permissions import Permission
 from app.realtime.gateway import get_realtime_gateway
 
@@ -127,6 +128,9 @@ def create_sos(
     db.commit()
     db.refresh(event)
     get_realtime_gateway().publish(family_id, "safety.sos", {"event_id": event.id})
+    push.push_to_users(
+        db, user_ids=recipients, title="🆘 SOS в семье", body=body, url="/#view=safety"
+    )
     return event
 
 
@@ -234,6 +238,13 @@ def ack_event(db: Session, *, event_id: int, user_id: int) -> SafetyEvent:
     )
     db.commit()
     db.refresh(event)
+    push.push_to_users(
+        db,
+        user_ids=[event.triggered_by],
+        title="SOS принят",
+        body="Ваш SOS принят в работу",
+        url="/#view=safety",
+    )
     return event
 
 
@@ -269,6 +280,13 @@ def resolve_event(db: Session, *, event_id: int, user_id: int) -> SafetyEvent:
     )
     db.commit()
     db.refresh(event)
+    push.push_to_users(
+        db,
+        user_ids=[event.triggered_by],
+        title="SOS закрыт",
+        body="Ваш SOS отмечен как разрешённый",
+        url="/#view=safety",
+    )
     return event
 
 

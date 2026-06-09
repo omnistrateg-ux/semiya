@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     avatar_max_bytes: int = 2 * 1024 * 1024
     # Базовый URL приложения — используется в ссылках сброса пароля.
     base_url: str = "http://127.0.0.1:8000"
+    # Web Push (VAPID). Если ключи не заданы — push тихо отключён.
+    vapid_public_key: str | None = None   # applicationServerKey (base64url)
+    vapid_private_key: str | None = None  # приватный ключ в формате PEM
+    vapid_subject: str = "mailto:admin@family-cell.local"
     # Время жизни ссылки сброса пароля.
     reset_token_ttl_minutes: int = 60
     # SMTP. Если host не задан — письма выводятся в лог (dev-режим).

@@ -57,7 +57,11 @@ if [ ! -f .env ]; then
 FAMILY_CELL_DATABASE_URL=sqlite:////opt/semiya/data/family_cell.db
 FAMILY_CELL_JWT_SECRET=$(head -c 32 /dev/urandom | base64)
 FAMILY_CELL_BASE_URL=https://$DOMAIN
+FAMILY_CELL_MEDIA_DIR=/opt/semiya/data/media
+FAMILY_CELL_VAPID_SUBJECT=mailto:admin@$DOMAIN
 EOF
+  # VAPID-ключи для Web Push (генерируются один раз).
+  ./venv/bin/python app/scripts/gen_vapid.py >> .env
   chmod 600 .env
 fi
 # base_url обновляем при каждом деплое (на случай смены домена).
